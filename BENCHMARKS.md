@@ -49,3 +49,23 @@ The command opens an existing Phase 2 database read-only. It reports distinct pa
 - These are current outcomes. Retrying a failed revision can change the fractions. The database does not retain every historical job outcome.
 
 For a real-world claim, record the corpus selection, observation date, unique paper and revision counts, and error totals. Manually label a held-out sample from different publishers and layouts before reporting real-paper extraction accuracy. Keep permission lists, source PDFs and private reports outside version control.
+
+## Passage retrieval
+
+Run `python -m benchmarks.chunking` to reproduce the [15 configurations](benchmarks/chunking.json). Each uses the same eight generated documents with four topical sections each, the same 32 queries and the same SQLite BM25 ranking. We vary the split strategy, overlap and token limit. Similar names and shared terms create distractors. All inputs and evidence labels are in [the generator](benchmarks/chunking.py).
+
+A hit requires both the target paper ID and the complete, exact answer sentence in a top-three passage. MRR@3 averages reciprocal ranks, counting misses as zero. The report separately checks the enclosing context when available. Index build time is a single in-memory run, excluding vocabulary loading and corpus generation.
+
+| Strategy | 350/50 passages | 350/50 hits | 350/0 hits | 200/50 hits | 200/50 MRR@3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 64 | 20 | 20 | 20 | 0.625 |
+| Recursive | 64 | 20 | 20 | 28 | 0.875 |
+| Semantic | 96 | 12 | 12 | 28 | 0.719 |
+| Section-aware | 64 | 20 | 20 | 28 | 0.875 |
+| Parent-child | 64 | 20 | 20 | 28 | 0.875 |
+
+On this synthetic task, moving section-aware chunking from 350/50 to 200/50 increased top-three evidence hits from 20/32 to 28/32 (62.5% to 87.5%) while doubling indexed passages from 64 to 128. At 350 tokens removing overlap did not change hit counts. These narrow templates and exact-string labels favor some boundaries. Validate with independently labeled real-paper queries before changing the default or claiming a production retrieval improvement.
+
+### Resume wording supported by this experiment
+
+> Built five source-traceable chunking strategies and evaluated 15 configurations on 32 synthetic queries, measuring a 25 percentage point increase in top-three evidence hit rate with smaller section-aware passages at twice the index passage count.

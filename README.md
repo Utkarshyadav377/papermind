@@ -90,3 +90,47 @@ Omit the permissions option for metadata only. The foreground worker runs immedi
 * Use the same data directory for all searches (override with --data before the command). A file lock rejects concurrent writers. Request starts are spaced at least 3.1 seconds apart across runs sharing the database. Separate deployments need shared rate coordination. Back up SQLite with its online backup API and retain the PDFs and approval file.
 
 Review [arXiv API terms](https://info.arxiv.org/help/api/tou.html), [bulk access guidance](https://info.arxiv.org/help/bulk_data.html) and [licenses](https://info.arxiv.org/help/license/index.html). Link readers to the source URL. This worker targets focused searches. Use the dedicated bulk services for corpus-scale harvesting.
+
+## Build and search passages
+
+Install the current requirements first. Chunking uses tiktoken and downloads the selected vocabulary into its cache on first use. Search uses SQLite with FTS5 and needs no embedding service.
+
+```sh
+python -m papermind chunk
+python -m papermind search "low rank adaptation" --limit 5
+python -m papermind passages > data/passages.jsonl
+```
+
+Run `chunk` after parsing or updating the collection. It reads the latest observed revision of each paper, includes only completed downloads with clean parses, and excludes references. A paper with an unparsed newer revision is skipped. Each successful build replaces the selected strategy's entire snapshot in `data/indexes/`. Other strategies are independent. A failed or empty build leaves the old snapshot searchable. Rebuild before relying on results after changes to the corpus.
+
+To try one Phase 2 JSON file, use a separate directory. Supplying `--document` replaces that strategy's snapshot with only this document.
+
+```sh
+python -m papermind --data data/example chunk --document document.json --paper-id example --year 2024
+python -m papermind --data data/example search "encoder"
+```
+
+For a generated demo with all five strategies, choose a new directory.
+
+```sh
+python -m benchmarks.chunking --demo-dir data/demo
+python -m papermind --data data/demo search "Cedar optimizer gradient" --strategy parent-child --limit 1
+```
+
+### Strategy and token budget
+
+Use the same `--strategy` for chunking, search and export. Each strategy resets at every section, including nested subsections. Front matter is indexed separately. The defaults are `--strategy section-aware --size 350 --overlap 50 --encoding cl100k_base --model-limit 8192`. Set the encoding and input ceiling for the embedding model you choose. Reserve space in the ceiling for any prefix or extra metadata you add downstream. The enforced token limit covers passage text only.
+
+| Strategy | Boundary rule |
+| --- | --- |
+| fixed | Slide a token window with Unicode-safe boundaries. |
+| recursive | Try paragraph breaks, sentence endings, whitespace, then hard token cuts. |
+| semantic | Prefer topic changes using local TF-IDF sentence vectors and truncated SVD for longer batches. Adjacent cosine similarity below 0.20 marks a candidate break. |
+| section-aware | Prefer intact source blocks, including short blocks, before splitting oversized content. |
+| parent-child | Search smaller recursive windows and return their enclosing section-local context of up to three times the size setting. |
+
+Overlap is a target. Natural boundaries, short spans and Unicode can reduce it. There is no overlap across sections or parent boundaries. Parent contexts can exceed the embedding limit. They are omitted from search ranking and default JSONL export. Use `passages --strategy parent-child --include-parents` to export both roles.
+
+Search uses BM25 on text, section headings and title, matching any query term. The semantic strategy changes where passages split. Retrieval remains lexical. Each hit carries a deterministic ID, paper ID, version, year, title, source URL, heading path, page range, text and token count. Each location names a source block, page, bounding box and half-open character range within that block. Section indices count nonempty sections in traversal order starting at zero. Standalone JSON may lack a year or URL. Supply `--year` for local files when known.
+
+See the [strategy comparison](BENCHMARKS.md#passage-retrieval) before choosing a configuration.
