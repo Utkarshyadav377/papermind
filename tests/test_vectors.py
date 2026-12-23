@@ -36,11 +36,11 @@ class VectorTests(unittest.TestCase):
         self.encoder = TinyEncoder()
         self.index = VectorIndex(self.client, self.encoder, "parent-child")
 
-    def snapshot(self, name, ids):
+    def snapshot(self, name, ids, version="v1"):
         path = self.root / name
         sources = []
         for i in ids:
-            meta = dict(paper_id=str(i), version="v1", year=2020 + i, source_url=None)
+            meta = dict(paper_id=str(i), version=version, year=2020 + i, source_url=None)
             block = dict(page=2, bbox=[1, 2, 3, 4], type="text",
                          text="neural network" if i == 1 else f"ocean currents {i}")
             node = dict(heading="Methods", blocks=[block], sections=[])
@@ -89,6 +89,22 @@ class VectorTests(unittest.TestCase):
         self.assertEqual(len(self.index.search("neural")), 3)
         result = self.index.sync(path)
         self.assertEqual((result["embedded"], result["skipped"], result["removed"]), (1, 1, 2))
+
+    def test_revision_change_across_restarts(self):
+        store = str(self.root / "qdrant")
+        original = self.snapshot("first", [1, 2])
+        revised = self.snapshot("second", [1], version="v2")
+        with closing(QdrantClient(path=store)) as client:
+            VectorIndex(client, self.encoder, "parent-child").sync(original)
+        with closing(QdrantClient(path=store)) as client:
+            index = VectorIndex(client, self.encoder, "parent-child")
+            report = index.sync(revised, paper_id="1")
+            self.assertEqual((report["embedded"], report["removed"]), (1, 1))
+            self.assertEqual([h["paper_id"] for h in index.search("neural", version="v1")], ["2"])
+            self.assertEqual([h["paper_id"] for h in index.search("neural", version="v2")], ["1"])
+            with self.assertRaises(ValueError):
+                index.sync(revised, paper_id="2")
+            self.assertEqual(len(index.search("neural")), 2)
 
     def test_model_isolation(self):
         self.index.sync(self.snapshot("first", [1]))
