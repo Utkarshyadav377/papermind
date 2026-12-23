@@ -1,0 +1,64 @@
+{
+  "workload": "synthetic-v1",
+  "utc": "2026-12-23T23:33:48.896508+00:00",
+  "environment": {
+    "os": "Darwin",
+    "arch": "arm64",
+    "python": "3.14.2",
+    "pymupdf": "2.3"
+  },
+  "records_per_pass": 10000,
+  "stored_revisions_after_replay": 10000,
+  "documents": 20,
+  "changed_per_trial": 2,
+  "quality": {
+    "pages": 60,
+    "documents_with_warnings": 0,
+    "matched_headings": 60,
+    "predicted_headings": 60,
+    "expected_headings": 60,
+    "precision": 1.0,
+    "recall": 1.0
+  },
+  "trials": [
+    {
+      "ingest_s": 0.1785842920653522,
+      "replay_s": 0.14986391691491008,
+      "incremental_s": 0.3455401250394061,
+      "full_s": 3.455482790945098
+    },
+    {
+      "ingest_s": 0.16628770902752876,
+      "replay_s": 0.15995041700080037,
+      "incremental_s": 0.3491495840717107,
+      "full_s": 4.228160166996531
+    },
+    {
+      "ingest_s": 0.16611300001386553,
+      "replay_s": 0.1478831669082865,
+      "incremental_s": 0.511195500032045,
+      "full_s": 3.851773167029023
+    },
+    {
+      "ingest_s": 0.16860666603315622,
+      "replay_s": 0.14740216603968292,
+      "incremental_s": 0.3491672499803826,
+      "full_s": 3.596041916985996
+    },
+    {
+      "ingest_s": 0.16586950002238154,
+      "replay_s": 0.14768679102417082,
+      "incremental_s": 0.3451248339843005,
+      "full_s": 3.589443666045554
+    }
+  ],
+  "medians": {
+    "ingest_s": 0.16628770902752876,
+    "replay_s": 0.1478831669082865,
+    "incremental_s": 0.3491495840717107,
+    "full_s": 3.596041916985996
+  },
+  "records_per_second": 60136.73565220933,
+  "full_pages_per_second": 16.685011294386882,
+  "refresh_time_reduction_pct": 90.29072541055504
+}
