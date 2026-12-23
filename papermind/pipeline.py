@@ -18,6 +18,11 @@ def connect(directory):
             pdf_path TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
             PRIMARY KEY(paper_id, revision)
         );
+        CREATE TABLE IF NOT EXISTS documents (
+            paper_id TEXT NOT NULL, revision INTEGER NOT NULL, status TEXT NOT NULL,
+            fingerprint TEXT, document_path TEXT, last_error TEXT,
+            PRIMARY KEY(paper_id, revision)
+        );
         CREATE TABLE IF NOT EXISTS checkpoints (search TEXT PRIMARY KEY, newest TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS throttle (singleton INTEGER PRIMARY KEY, next_request REAL);
         INSERT OR IGNORE INTO throttle VALUES (1, 0);
@@ -94,6 +99,7 @@ def download(db, client, directory, allowed):
         if row["processing_status"] == "completed" and path.is_file():
             continue
         with db:
+            db.execute("DELETE FROM documents WHERE paper_id=? AND revision=?", params)
             db.execute("""UPDATE papers SET processing_status='downloading', attempts=attempts+1,
                           last_error=NULL, pdf_path=NULL WHERE paper_id=? AND revision=?""", params)
         try:
@@ -111,9 +117,11 @@ def download(db, client, directory, allowed):
 
 
 def records(db, history=False):
-    sql = "SELECT * FROM papers p"
+    sql = """SELECT p.*, d.status AS parse_status, d.document_path, d.last_error AS parse_error
+             FROM papers p LEFT JOIN documents d USING (paper_id,revision)"""
     if not history:
         sql += " WHERE revision=(SELECT max(revision) FROM papers WHERE paper_id=p.paper_id)"
     for row in db.execute(sql + " ORDER BY paper_id,revision"):
         yield {**json.loads(row["metadata"]), **{k: row[k] for k in
-               ("processing_status", "pdf_path", "attempts", "last_error")}}
+               ("processing_status", "pdf_path", "attempts", "last_error",
+                "parse_status", "document_path", "parse_error")}}
