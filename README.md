@@ -1,8 +1,56 @@
-# PaperMind · Phase 1
+# PaperMind
 
-A single-host arXiv ingestion worker for Python 3.11+ on macOS or Linux. It uses the standard library and SQLite. Run from the project root with a persistent local data directory.
+PaperMind collects versioned arXiv papers and turns permitted PDFs into structured JSON for retrieval. Each content block points back to a page and bounding box in its source PDF.
 
-## First collection
+## Setup
+
+Use Python 3.11+ on macOS or Linux and run from the project root. Ingestion alone uses the standard library. PDF parsing and its tests use PyMuPDF.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest discover -v
+```
+
+## Parse documents
+
+Try a local PDF without setting a contact or opening the ingestion database.
+
+```sh
+python -m papermind parse --pdf /path/to/paper.pdf > document.json
+```
+
+For the managed collection, use the same data directory as ingestion. The first command parses every successfully downloaded revision. The second exports the manifest.
+
+```sh
+python -m papermind parse
+python -m papermind export --history > manifest.jsonl
+```
+
+Add `--parse` to `sync` or `download` to run parsing after downloads, including on each scheduled run. This checks all previously downloaded revisions in the database. The permission file controls downloads only. Unchanged successful outputs are skipped based on PDF SHA-256, title, schema version and output existence. Use `parse --force` to rebuild. A failed document returns a nonzero batch exit code after the rest have been attempted.
+
+Use the manifest's `document_path` under the data directory to select outputs. An older file can remain on disk after a failed reparse. The manifest clears that path on failure. Download and parsing statuses are separate.
+
+| parse_status | Meaning |
+| --- | --- |
+| null | No parsing result yet |
+| completed | JSON saved without detected extraction issues |
+| needs_review | JSON saved with warnings such as unreadable pages |
+| failed | No usable output for this run. See parse_error and retry with parse |
+
+### Document format
+
+* Batch outputs in `data/documents/` carry source ID, version, URL, PDF path and SHA-256. Standalone output records the local PDF path.
+* `title` uses ingestion metadata when available. `title_locations` contains any detected title lines. `pages` lists physical pages and dimensions. A page number is one-based. Bounding boxes use [left, top, right, bottom] in points from the top left of the unrotated page.
+* Read root `blocks` first, then traverse `sections` in order. Each section has a heading, level, location, blocks and child sections. Numbered subsections nest by depth. The abstract is a section when detected. References live separately in `references`, with an optional `references_heading`.
+* Each block has type, text, page and bbox. Table blocks include rows. Figure and table captions remain in reading order. Equations and multi-span text retain font and position data where available.
+
+### Extraction limits
+
+The parser uses embedded text, repeated margin detection, typography and a two-column layout heuristic. Unequal columns, unruled tables, inline headings and custom math fonts can require review. Equations preserve available glyphs without reconstructing LaTeX. Scans require external OCR. Inspect `warnings` and spot-check source coordinates before indexing. Run untrusted PDF processing in an isolated worker with resource limits.
+
+## Collect papers
 
 Set a real operator contact in your environment. Replace the example address below.
 
@@ -40,5 +88,3 @@ Omit the permissions option for metadata only. The foreground worker runs immedi
 * Use the same data directory for all searches (override with --data before the command). A file lock rejects concurrent writers. Request starts are spaced at least 3.1 seconds apart across runs sharing the database. Separate deployments need shared rate coordination. Back up SQLite with its online backup API and retain the PDFs and approval file.
 
 Review [arXiv API terms](https://info.arxiv.org/help/api/tou.html), [bulk access guidance](https://info.arxiv.org/help/bulk_data.html) and [licenses](https://info.arxiv.org/help/license/index.html). Link readers to the source URL. This worker targets focused searches. Use the dedicated bulk services for corpus-scale harvesting.
-
-Run offline checks with `python3 -m unittest -v`.
