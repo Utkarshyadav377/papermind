@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+data/
+permissions.txt
+venv/
+.DS_Store
+.env
