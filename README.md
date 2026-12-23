@@ -134,3 +134,55 @@ Overlap is a target. Natural boundaries, short spans and Unicode can reduce it. 
 Search uses BM25 on text, section headings and title, matching any query term. The semantic strategy changes where passages split. Retrieval remains lexical. Each hit carries a deterministic ID, paper ID, version, year, title, source URL, heading path, page range, text and token count. Each location names a source block, page, bounding box and half-open character range within that block. Section indices count nonempty sections in traversal order starting at zero. Standalone JSON may lack a year or URL. Supply `--year` for local files when known.
 
 See the [strategy comparison](BENCHMARKS.md#passage-retrieval) before choosing a configuration.
+
+## Semantic search with Qdrant
+
+Install the inference dependencies in the same environment. The first embedding run downloads the selected model from Hugging Face. The CLI uses BGE-small and the section-aware snapshot by default.
+
+```sh
+python -m pip install -r requirements-vectors.txt
+python -m papermind chunk
+python -m papermind embed --batch-size 16
+python -m papermind semantic-search "How are adapter weights trained?" --limit 5
+```
+
+To try this on the generated demo, first generate the Phase 3 demo directory above if it doesn't already exist.
+
+```sh
+python -m papermind --data data/demo embed --batch-size 8
+python -m papermind --data data/demo semantic-search "How were Cedar's parameters updated?" --year 2024 --section Training --limit 1
+```
+
+Search returns JSON lines ranked by descending cosine similarity. Each result includes the passage, model repository and revision, original source locations and, for child hits, parent context. Combine exact filters with `--paper-id`, `--version v2`, `--year 2021` and `--section "2 Methodology"`. Section matching includes ancestors and requires the full heading as stored. Parent text is context only. BM25 remains available through `search`.
+
+### Encoders
+
+| CLI model | Hugging Face repository | Dimensions | Input convention |
+| --- | --- | ---: | --- |
+| bge-small | BAAI/bge-small-en-v1.5 | 384 | Retrieval instruction on queries |
+| minilm | sentence-transformers/all-MiniLM-L6-v2 | 384 | Plain text |
+| bge-base | BAAI/bge-base-en-v1.5 | 768 | Retrieval instruction on queries |
+| e5-base | intfloat/e5-base-v2 | 768 | Separate query and passage prefixes |
+| bge-m3 | BAAI/bge-m3 | 1024 | Dense vector only |
+
+[The registry](papermind/embeddings.py) pins immutable revisions. Each collection name includes namespace, strategy, model alias, revision and vector format version. A new revision starts a new collection. Use identical `--model`, `--strategy` and `--namespace` values across commands. Select `--device cpu`, `mps` or `cuda` as available. After caching the model, set `HF_HUB_OFFLINE=1` to avoid Hub checks.
+
+The tokenizer used in Phase 3 can split text differently from each model. Input validation includes special tokens and instructions. Oversized batches fail with the measured length instead of silently dropping text. For MiniLM's 256-token limit, start with `chunk --size 200 --overlap 50` and reduce the size further if needed. Rebuilding the same chunk strategy replaces its SQLite snapshot for all future indexing runs.
+
+### Update or remove a document
+
+```sh
+python -m papermind embed --paper-id 2106.09685 --force
+python -m papermind vector-delete --paper-id 2106.09685
+```
+
+- After a corpus change, rebuild the Phase 3 snapshot and rerun `embed`. The selected snapshot is authoritative. The worker scans existing point IDs, embeds missing passages in batches and removes obsolete IDs only after successful uploads. An unchanged replay performs no inference. An empty snapshot aborts without pruning.
+- Use `--paper-id` to scope reconciliation to one paper. Use `--force` to re-encode even unchanged passages. A failed run may leave both new and old points visible. Rerun the same command to finish reconciliation.
+- `vector-delete` removes all vectors for the given ID from the selected collection only. PDFs, parsed JSON, lexical snapshots and other model collections remain. A subsequent sync will restore the paper if it is still in the source snapshot. For a lasting removal, exclude the source from the corpus and rebuild affected snapshots and collections.
+- Bulk indexing reads the complete snapshot and scans the selected collection's IDs for each run. Only changed passages incur embedding and upload costs.
+
+### Storage and deployment
+
+By default Qdrant runs embedded with persistent storage under `data/qdrant/`. The CLI shares the project's local writer lock. For a server, set `PAPERMIND_QDRANT_URL`, provide `PAPERMIND_QDRANT_API_KEY` via the environment when required and specify a unique `PAPERMIND_NAMESPACE` for each corpus. Use HTTPS for remote connections. Server mode sends vectors and source passage payloads to that endpoint and creates filter indexes. Keep demos separate from live corpora and run one writer per collection across hosts.
+
+Run `python -m benchmarks.vectors` for the five-model experiment, or select a subset with `--models bge-small minilm`. See [retrieval results](BENCHMARKS.md#dense-retrieval).

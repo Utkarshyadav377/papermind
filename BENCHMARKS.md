@@ -69,3 +69,26 @@ On this synthetic task, moving section-aware chunking from 350/50 to 200/50 incr
 ### Resume wording supported by this experiment
 
 > Built five source-traceable chunking strategies and evaluated 15 configurations on 32 synthetic queries, measuring a 25 percentage point increase in top-three evidence hit rate with smaller section-aware passages at twice the index passage count.
+
+## Dense retrieval
+
+Install `requirements-vectors.txt` and run `python -m benchmarks.vectors > /tmp/papermind-vectors.json` from the project root. The [raw report](benchmarks/vectors.json) records pinned revisions, dependency versions, per-query ranks and timings. A zero rank means no correct result among the first three.
+
+The experiment uses the same eight synthetic papers as the passage benchmark. Section-aware chunking at 200 tokens with up to 50 overlapping tokens produces 128 passages. Two sets of 32 queries target the same 32 labeled answer sentences. One set uses keyword queries. The second uses templated paraphrases retaining the model name. A hit requires the correct paper ID and the entire labeled sentence in a top-three result. MRR@3 averages reciprocal ranks including zeros for misses.
+
+Each model runs on CPU, with an untimed warm-up, batch size eight and a fresh in-memory Qdrant cosine collection. Index timing includes embedding and writes. Each unchanged replay must skip every point. Dense query timings include collection checks, query encoding, search and payload retrieval. The lexical baseline uses SQLite FTS5 on the same passages. P95 is the nearest-rank percentile for one warm run. These small local timings exclude process startup, model loading and network latency.
+
+| Retriever | Keyword hits / 32 | Paraphrase hits / 32 | Paraphrase MRR@3 | Paraphrase P95 (ms) | Indexed passages/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 28 | 8 | 0.1771 | 0.13 | — |
+| BGE-small | 32 | 23 | 0.5625 | 6.90 | 74.93 |
+| MiniLM | 27 | 14 | 0.3542 | 3.65 | 133.96 |
+| BGE-base | 32 | 22 | 0.5833 | 76.75 | 26.06 |
+| E5-base | 32 | 22 | 0.6562 | 20.26 | 23.47 |
+| BGE-M3 | 32 | 32 | 0.9375 | 62.75 | 5.45 |
+
+BGE-small is the starting point. It found 15 more paraphrased answers than BM25 while indexing about 14 times as many passages per second as BGE-M3. BGE-M3 had the most hits in this small test. The four question templates and repeated answer patterns make these results specific to this fixture. Test on independently labeled papers before selecting a deployment model. The 32 query samples per suite are too few to establish a latency target.
+
+### Resume wording supported by this run
+
+> Built a Qdrant semantic search pipeline and benchmarked five embedding models on 128 generated passages. BGE-small raised top-three evidence hit rate from 25.0% with BM25 to 71.9% on 32 synthetic paraphrased queries, skipping all 128 embeddings during an unchanged reindex.
