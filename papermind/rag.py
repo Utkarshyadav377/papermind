@@ -126,6 +126,9 @@ def validate(raw, context):
     citation = {key: item.get(key) for key in (
         "paper_id", "version", "title", "year", "section", "section_path", "page_start",
         "page_end", "source_url", "chunk_id", "locations", "score")}
+    for key in ("child_id", "reranker", "hybrid_rank", "hybrid_score"):
+        if key in item:
+            citation[key] = item[key]
     citations = [dict(citation, id=number, quote=quote)]
     # Reject invented numeric results, even if the model copied a real sentence.
     numbers = r"[-+−]?\d+(?:[.,]\d+)*(?:[Ee][+-]?\d+)?%?"
@@ -160,4 +163,33 @@ def ask(index, generator, question, *, limit=5, min_score=MIN_SCORE, budget=4096
         result = validate(generator.generate(prompt), context)
     return dict(result, question=question, retrieved=len(hits), context_count=len(context),
                 context_ids=[item["chunk_id"] for item in context],
+                generator=GENERATOR, generator_revision=REVISION, collection=index.name)
+
+
+def ask_reranked(db, index, generator, question, encoder, *, limit=5, threshold=None,
+                 per_paper=2, expand=False, budget=4096, **filters):
+    """Pack complete passages with the generator's tokenizer, preserving citation locations."""
+    from .rerank import candidates, select
+    if not question.strip() or not 256 <= budget <= 16384:
+        raise ValueError("Supply a question and a prompt budget of 256–16384")
+    hits = candidates(db, index, question, encoder, **filters)
+
+    def render(items):
+        return generator.prompt(question, [
+            dict(id=i, title=h["title"], section=h["section"], text=h["text"])
+            for i, h in enumerate(items, 1)])
+
+    context = select(hits, limit, threshold=threshold, per_paper=per_paper, expand=expand,
+                     fits=lambda items: generator.count(render(items)) <= budget)
+    tokens = 0
+    if context:
+        prompt = render(context)
+        tokens = generator.count(prompt)
+        result = validate(generator.generate(prompt), context)
+    else:
+        eligible = any(threshold is None or h["score"] >= threshold for h in hits)
+        result = abstain("context_budget" if eligible else "no_relevant_passages")
+    return dict(result, question=question, retrieved=len(hits), context_count=len(context),
+                context_ids=[h["chunk_id"] for h in context], prompt_tokens=tokens,
+                reranker=encoder.name, reranker_revision=encoder.revision, threshold=threshold,
                 generator=GENERATOR, generator_revision=REVISION, collection=index.name)
