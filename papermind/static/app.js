@@ -257,6 +257,7 @@ function setMode(next) {
 }
 function answerTitle(data) {
   if (data.reason === "select_paper") return "Choose a paper";
+  if (data.synthesized) return "Explanation";
   if (data.method === "overview") return "Main idea · From the paper";
   if (data.partial) return "Partial answer · Only the supported part is shown";
   if (data.extractive) return "From the paper";

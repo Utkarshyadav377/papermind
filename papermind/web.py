@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import hybrid, library, overview, passages, rag, reading, rerank, rewrite
+from . import explain, hybrid, library, overview, passages, rag, reading, rerank, rewrite
 from .embeddings import Encoder
 
 STATIC = Path(__file__).parent / "static"
@@ -163,6 +163,7 @@ class Workspace:
                     hits, self.llm, question, limit=request.limit, budget=4096, emit=emit, interactive=True,
                     collection=self.index.name if self.index else None,
                     encoder=self.scorer if request.method == "reranked" else None)
+            result = explain.synthesize(result, question, self.llm)
             lookup = {hit["chunk_id"]: hit for hit in hits}
             hits = [lookup[key] for key in result["context_ids"]]
             for citation in result["citations"]:

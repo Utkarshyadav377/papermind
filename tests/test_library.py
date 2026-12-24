@@ -119,7 +119,7 @@ class LibraryTests(unittest.TestCase):
         second = self.upload(sample("Another")).json()["paper_id"]
         self.assertEqual({h["paper_id"] for h in index.search("model")}, {first, second})
 
-    def test_paper_overview_uses_selected_paper_without_generation(self):
+    def test_paper_overview_keeps_selected_source_when_generation_unavailable(self):
         def upload(title, idea):
             with pdf.open() as doc:
                 doc.set_metadata({"title": title})
@@ -129,6 +129,7 @@ class LibraryTests(unittest.TestCase):
         pid = upload("Memory", idea + " It learns from user and product data.")
         upload("Translation", "We introduce a new translation method for small datasets.")
         self.app.state.workspace.llm = Mock()
+        self.app.state.workspace.llm.tokenizer.apply_chat_template.side_effect = OSError("offline")
         payload = dict(question="explain the idea of this paper")
         unscoped = self.client.post("/api/query", json=payload).json()
         self.assertEqual(unscoped["reason"], "select_paper")
