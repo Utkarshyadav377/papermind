@@ -11,6 +11,7 @@ from qdrant_client import QdrantClient
 from papermind.chunking import Config
 from papermind.embeddings import Encoder, Model
 from papermind.passages import build
+from papermind.rerank import candidates, select
 from papermind.vectors import VectorIndex
 
 
@@ -63,6 +64,23 @@ class VectorTests(unittest.TestCase):
         hits = self.index.search("neural", year=2022, section="Methods", version="v1")
         self.assertEqual([h["paper_id"] for h in hits], ["2"])
         self.assertFalse(self.index.search("neural", section="Abstract"))
+
+    def test_reranked_hybrid_parents_preserve_filtered_source(self):
+        path = self.snapshot("hybrid", [1, 2, 3])
+        self.index.sync(path)
+        encoder = Mock()
+        encoder.name = "test"
+        encoder.score.side_effect = lambda q, texts: [5. if "3" in text else 1. for text in texts]
+        with closing(sqlite3.connect(path)) as db:
+            hits = candidates(db, self.index, "neural", encoder, section="Methods")
+            chosen = select(hits, limit=2, expand=True)
+            self.assertEqual(chosen[0]["paper_id"], "3")
+            self.assertEqual(chosen[0]["role"], "parent")
+            self.assertEqual(chosen[0]["child_id"], hits[0]["chunk_id"])
+            self.assertIn("cosine", chosen[0]["retrieval"])
+            filtered = candidates(db, self.index, "neural", encoder, year=2021)
+            self.assertEqual([h["paper_id"] for h in filtered], ["1"])
+            self.assertEqual(set(filtered[0]["retrieval"]), {"cosine", "bm25"})
 
     def test_scoped_delete_force_and_prune(self):
         path = self.snapshot("first", [1, 2, 3])
