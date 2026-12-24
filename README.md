@@ -2,6 +2,8 @@
 
 PaperMind collects versioned arXiv papers and turns permitted PDFs into structured JSON for retrieval. Each content block points back to a page and bounding box in its source PDF.
 
+See [Benchmarks and collection metrics](BENCHMARKS.md) for reproducible measurements and the local baseline.
+
 ## Setup
 
 Use Python 3.11+ on macOS or Linux and run from the project root. Ingestion alone uses the standard library. PDF parsing and its tests use PyMuPDF.
