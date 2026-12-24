@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import hybrid, library, passages, rag, rerank, rewrite
+from . import hybrid, library, overview, passages, rag, rerank, rewrite
 from .embeddings import Encoder
 
 STATIC = Path(__file__).parent / "static"
@@ -132,8 +132,18 @@ class Workspace:
         question = request.question
         query = rewrite.clean(question) if request.rewrite else question
         filters = dict(paper_id=request.paper_id)
+        summary = None
         with self.db() as db:
-            if request.method == "keyword":
+            if request.mode == "ask" and overview.requested(query):
+                pid = request.paper_id or (self.papers[0]["paper_id"] if len(self.papers) == 1 else None)
+                if not pid:
+                    return dict(abstained=True, reason="select_paper", citations=[], question=question, query=query,
+                                answer="Select a paper in the paper menu to see its main idea.",
+                                mode=request.mode, method="overview", passages=[])
+                summary = overview.extract(db, pid)
+            if summary:
+                hits = [summary[0]]
+            elif request.method == "keyword":
                 hits = list(passages.search(db, query, request.limit, **filters))
             elif not self.index:
                 raise HTTPException(503, "Vector index missing. Choose keyword search or run embed and restart.")
@@ -143,9 +153,14 @@ class Workspace:
                 hits = rerank.candidates(db, self.index, query, self.scorer, rerank_titles=True, **filters)
         response = dict(question=question, query=query, mode=request.mode, method=request.method)
         if request.mode == "ask":
-            result = rag.answer_from_hits(hits, self.llm, question, limit=request.limit, budget=4096, emit=emit,
-                                          collection=self.index.name if self.index else None,
-                                          encoder=self.scorer if request.method == "reranked" else None)
+            if summary:
+                response["method"] = "overview"
+                result = summary[1]
+            else:
+                result = rag.answer_from_hits(
+                    hits, self.llm, question, limit=request.limit, budget=4096, emit=emit,
+                    collection=self.index.name if self.index else None,
+                    encoder=self.scorer if request.method == "reranked" else None)
             lookup = {hit["chunk_id"]: hit for hit in hits}
             hits = [lookup[key] for key in result["context_ids"]]
             for citation in result["citations"]:

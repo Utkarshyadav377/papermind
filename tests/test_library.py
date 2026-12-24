@@ -118,3 +118,33 @@ class LibraryTests(unittest.TestCase):
         first = self.upload(self.body).json()["paper_id"]
         second = self.upload(sample("Another")).json()["paper_id"]
         self.assertEqual({h["paper_id"] for h in index.search("model")}, {first, second})
+
+    def test_paper_overview_uses_selected_paper_without_generation(self):
+        def upload(title, idea):
+            with pdf.open() as doc:
+                doc.set_metadata({"title": title})
+                doc.new_page().insert_text((60, 150), idea)
+                return self.upload(doc.tobytes()).json()["paper_id"]
+        idea = "We propose a dual memory model for product reviews."
+        pid = upload("Memory", idea + " It learns from user and product data.")
+        upload("Translation", "We introduce a new translation method for small datasets.")
+        self.app.state.workspace.llm = Mock()
+        payload = dict(question="explain the idea of this paper")
+        unscoped = self.client.post("/api/query", json=payload).json()
+        self.assertEqual(unscoped["reason"], "select_paper")
+        result = self.client.post("/api/query", json=dict(payload, paper_id=pid)).json()
+        self.assertEqual(result["method"], "overview")
+        self.assertTrue(result["answer"].startswith(idea))
+        self.assertEqual(len(result["citations"]), 2)
+        for citation in result["citations"]:
+            self.assertEqual(citation["paper_id"], pid)
+            self.assertIn(citation["quote"], result["answer"])
+        self.app.state.workspace.llm.generate.assert_not_called()
+
+    def test_overview_intent_preserves_specific_questions(self):
+        from papermind.overview import requested
+        for text in ("Summarize this paper", "What is this paper about?", "Explain the main idea"):
+            self.assertTrue(requested(text))
+        for text in ("Explain the limitations of this paper", "What is the model accuracy?",
+                     "Explain the idea of this paper and invent a result"):
+            self.assertFalse(requested(text))

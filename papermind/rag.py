@@ -106,6 +106,43 @@ def normalize(text):
     return " ".join(text.split())
 
 
+NEGATIONS = {"not", "never", "no", "without", "cannot", "neither", "nor"}
+NUMBERS = re.compile(r"[-+−]?\d+(?:[.,]\d+)*(?:[Ee][+-]?\d+)?%?")
+FILLER = set("can could should would may might must because very also by from with this that "
+             "these those their they it its has have had will as we paper authors study".split())
+
+
+def source_answer(raw, context, question):
+    """Recover only the source sentence, never approve a rejected paraphrase."""
+    result = validate(raw, context)
+    if result.get("reason") != "unverified_answer":
+        return result
+
+    query = terms(question) - FILLER
+    draft = terms(raw)
+    # Question echoes provide no evidence for the proposed answer.
+    novel = draft - query - FILLER
+    numbers = set(NUMBERS.findall(raw))
+    candidates = set()
+    for hit in context:
+        for sentence in sentences(hit["text"]):
+            quote = normalize(sentence)
+            words = terms(quote)
+            shared = novel & words
+            if not query & words or len(shared) < 3 or len(shared) * 2 < len(novel):
+                continue
+            if draft & NEGATIONS != words & NEGATIONS or not numbers <= set(NUMBERS.findall(quote)):
+                continue
+            candidates.add(quote)
+
+    if len(candidates) == 1:
+        quote, = candidates
+        extracted = validate(quote, context)
+        if not extracted["abstained"] and extracted["citations"][0]["quote"] == quote:
+            return dict(extracted, answer=quote, extractive=True)
+    return result
+
+
 def validate(raw, context):
     """Resolve references against the supplied excerpts, never model-provided metadata."""
     if raw.strip().upper().rstrip(".") == "UNKNOWN":
@@ -122,8 +159,7 @@ def validate(raw, context):
             if len(quote) < 8:
                 continue
             literal = answer.casefold().rstrip(".") in quote.casefold()
-            negations = {"not", "never", "no", "without", "cannot"}
-            if negations & terms(answer) != negations & terms(quote):
+            if NEGATIONS & terms(answer) != NEGATIONS & terms(quote):
                 continue
             if terms(answer) <= terms(quote) and (literal or len(terms(answer)) >= 3):
                 matches.append((literal, number, item, quote))
@@ -142,8 +178,7 @@ def validate(raw, context):
             citation[key] = item[key]
     citations = [dict(citation, id=number, quote=quote)]
     # Reject invented numeric results, even if the model copied a real sentence.
-    numbers = r"[-+−]?\d+(?:[.,]\d+)*(?:[Ee][+-]?\d+)?%?"
-    if not set(re.findall(numbers, answer)) <= set(re.findall(numbers, quote)):
+    if not set(NUMBERS.findall(answer)) <= set(NUMBERS.findall(quote)):
         return abstain("unsupported_number")
     return dict(answer=answer.strip(), abstained=False, citations=citations)
 
@@ -207,7 +242,7 @@ def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None
         prompt = render(context)
         tokens = generator.count(prompt)
         raw = generator.stream(prompt, emit) if emit else generator.generate(prompt)
-        result = validate(raw, context)
+        result = source_answer(raw, context, question)
     else:
         eligible = any(threshold is None or h["score"] >= threshold for h in hits)
         result = abstain("context_budget" if eligible else "no_relevant_passages")

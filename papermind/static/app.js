@@ -253,6 +253,30 @@ function setMode(next) {
   $("question").placeholder =
     mode === "ask" ? "What would you like to know?" : "Search passages by topic or keyword…";
 }
+function answerTitle(data) {
+  if (data.reason === "select_paper") return "Choose a paper";
+  if (data.method === "overview") return "Main idea · From the paper";
+  if (data.extractive) return "From the paper";
+  if (!data.abstained) return "Answer";
+  if (data.reason === "ambiguous_quote") return "Multiple possible sources";
+  if (["unverified_answer", "unsupported_number", "invalid_response"].includes(data.reason))
+    return "Couldn’t verify the answer";
+  return "Insufficient evidence";
+}
+
+function answerText(data) {
+  if (!data.abstained || data.reason === "select_paper") return data.answer;
+  if (data.reason === "ambiguous_quote")
+    return "More than one paper matched. Select one paper and ask again.";
+  if (data.reason === "context_budget")
+    return "The retrieved passages were too long to check. Try a more specific question.";
+  if (!data.passages.length)
+    return "No matching passages. Try different keywords or a wider paper selection.";
+  if (data.reason === "insufficient_evidence")
+    return "The retrieved passages didn’t give a clear answer. Review them below or try a more specific question.";
+  return "I found relevant passages but couldn’t confirm the generated wording against a single source sentence. Review the passages below.";
+}
+
 function showResult(data) {
   const out = $("result");
   out.replaceChildren();
@@ -268,12 +292,10 @@ function showResult(data) {
   if (data.query !== data.question) out.append(node("small", "Searched for “" + data.query + "”"));
   if (data.mode === "ask") {
     const answer = node("div", null, "answer");
-    answer.append(
-      node("h2", data.abstained ? "Insufficient evidence" : "Answer"),
-      node("p", data.answer),
-    );
+    answer.append(node("h2", answerTitle(data)), node("p", answerText(data)));
     for (const c of data.citations) {
-      const quote = node("blockquote", "“" + c.quote + "”");
+      if (data.extractive && !hasPDF(c) && c !== data.citations[0]) continue;
+      const quote = node("blockquote", data.extractive ? "" : "“" + c.quote + "”");
       const a = node("a", c.title + " · " + c.section);
       a.href = "#source-" + c.chunk_id;
       quote.append(a);
@@ -282,6 +304,7 @@ function showResult(data) {
     }
     out.append(answer);
   }
+  if (data.reason === "select_paper") return;
   out.append(node("h2", "Passages (" + data.passages.length + ")"));
   if (!data.passages.length)
     out.append(node("p", "No results. Try a broader query or choose all papers."));
@@ -539,6 +562,7 @@ async function runQuery(payload, out) {
   }
   if (!streaming) return r.json();
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  const preview = $("preview").checked;
   const draft = node("p");
   let pending = "";
   while (true) {
@@ -550,6 +574,13 @@ async function runQuery(payload, out) {
       const event = JSON.parse(line);
       if (event.error) throw Error(event.error);
       if (event.result) return event.result;
+      if (!preview) {
+        if (!draft.isConnected) {
+          draft.textContent = "Checking the answer against the retrieved passages…";
+          out.replaceChildren(draft);
+        }
+        continue;
+      }
       if (!draft.isConnected)
         out.replaceChildren(
           node("small", "Draft · Checking citations before publishing the answer"),
@@ -734,10 +765,12 @@ $("compareForm").onsubmit = async (e) => {
         const data = await runQuery({ ...options, paper_id }, panel);
         panel.replaceChildren(
           node("h3", papers.find((p) => p.paper_id === paper_id).title),
-          node("p", data.answer, "answer"),
+          node("small", answerTitle(data)),
+          node("p", answerText(data), "answer"),
         );
         for (const c of data.citations) {
-          const quote = node("blockquote", c.quote);
+          if (data.extractive && !hasPDF(c) && c !== data.citations[0]) continue;
+          const quote = node("blockquote", data.extractive ? c.section : c.quote);
           if (hasPDF(c)) quote.append(button("View citation in PDF", () => readPDF(c)));
           panel.append(quote);
         }
