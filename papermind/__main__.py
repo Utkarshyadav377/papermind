@@ -13,6 +13,16 @@ from .pipeline import collect, connect, download, permissions, records
 
 
 def run(args):
+    if args.command == "parse" and args.pdf:
+        from .parsing import parse_pdf
+        try:
+            document = parse_pdf(args.pdf)
+        except Exception as exc:
+            logging.error("Cannot parse %s: %s", args.pdf, exc)
+            return 1
+        document["source"] = {"pdf_path": str(args.pdf)}
+        print(json.dumps(document, ensure_ascii=False, indent=2))
+        return 0
     with closing(connect(args.data)) as db:
         if args.command == "export":
             for paper in records(db, args.history):
@@ -20,6 +30,10 @@ def run(args):
             return 0
         with (args.data / "worker.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if args.command == "parse" or args.parse:
+                from .documents import parse_batch
+                if args.command == "parse":
+                    return int(bool(parse_batch(db, args.data, args.force)))
             allowed = permissions(args.permissions)
             client = Client(db, args.contact)
             failed = False
@@ -31,6 +45,8 @@ def run(args):
                     failed = True
             failures = download(db, client, args.data, allowed)
             logging.info("PDF failures: %d", failures)
+            if args.parse:
+                failures += parse_batch(db, args.data)
             return int(failed or failures > 0)
 
 
@@ -47,12 +63,21 @@ def main():
     sync.add_argument("--interval", type=int, default=0, help="Seconds between runs")
     pdf = commands.add_parser("download")
     for command in (sync, pdf):
+        command.add_argument("--parse", action="store_true", help="Parse downloaded revisions")
         command.add_argument("--permissions", type=Path, required=command is pdf)
         command.add_argument("--contact", default=os.environ.get("PAPERMIND_CONTACT"))
+    parse = commands.add_parser("parse", help="Parse all downloaded revisions")
+    mode = parse.add_mutually_exclusive_group()
+    mode.add_argument("--force", action="store_true", help="Rebuild even unchanged documents")
+    mode.add_argument("--pdf", type=Path, help="Parse one local PDF to stdout without database writes")
     commands.add_parser("export").add_argument("--history", action="store_true")
     args = parser.parse_args()
-    if args.command != "export" and not args.contact:
+    if args.command in ("sync", "download") and not args.contact:
         parser.error("Set PAPERMIND_CONTACT or pass --contact with an operator email")
+    if args.command == "parse" or getattr(args, "parse", False):
+        from importlib.util import find_spec
+        if not find_spec("pymupdf"):
+            parser.error("Install the PDF dependency with python -m pip install -r requirements.txt")
     interval = getattr(args, "interval", 0)
     if args.command == "sync":
         if not 1 <= args.initial <= 30000 or interval < 0:
