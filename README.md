@@ -4,6 +4,8 @@ PaperMind answers research questions with cited passages from permitted, version
 
 See [Benchmarks and collection metrics](BENCHMARKS.md) for reproducible measurements and the local baseline.
 
+The [real-paper benchmark](benchmarks/QASPER.md) evaluates retrieval and answer generation on 500 QASPER papers with separate development and test samples. [Results and limitations](BENCHMARKS.md#real-paper-evaluation) include false abstentions, citation checks and confidence intervals.
+
 ## Setup
 
 Use Python 3.11+ on macOS or Linux and run from the project root. Ingestion alone uses the standard library. PDF parsing and its tests use PyMuPDF.

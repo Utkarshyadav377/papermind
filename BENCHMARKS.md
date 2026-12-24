@@ -1,8 +1,49 @@
 # PaperMind benchmarks and collection metrics
 
+## Real-paper evaluation
+
+The [QASPER protocol](benchmarks/QASPER.md) uses 500 question–paper pairs across 500 real NLP papers and 24,140 section-aware passages. We evaluated a single question per paper from [Dasigi et al.](https://aclanthology.org/2021.naacl-main.365/), with the paper known at query time. There are 200 development papers and 300 separate test papers. All 300 test questions have at least two annotations. Answerability must agree, but the annotators can give different reference answers.
+
+### Held-out QA results
+
+BGE-small retrieved ten candidates per question. The frozen Phase 5 prompt used up to the first five. Local Qwen2.5-1.5B-Instruct ran on Apple Silicon with MPS. Latency below adds paired retrieval and generation measurements from separate runs.
+
+| Outcome | Held-out value | 95% interval |
+| --- | ---: | ---: |
+| False abstentions on answerable questions | 205/245 (83.7%) | 78.5–87.8% |
+| Mean token F1 including abstentions | 0.0477 | 0.0299–0.0698 |
+| Exact answer matches | 2/245 (0.8%) | 0.2–2.9% |
+| Quote found in annotated evidence among answered positive cases | 19/40 (47.5%) | 32.9–62.5% |
+| Explicit evidence abstentions on unanswerable questions | 14/55 (25.5%) | 15.8–38.3% |
+| Returned an answer on an unanswerable question | 10/55 (18.2%) | 10.2–30.3% |
+| Estimated warm median / P95 | 1.54 s / 2.87 s | — |
+
+**The main failure was verification.** The first five chunks touched annotated evidence on 198 of 245 answerable questions. Of these 198, the validator rejected 162 outputs, the generator reported insufficient evidence twice and the pipeline returned 34 answers. A hit may include a different part of the paragraph or lose evidence during prompt selection. This breakdown cannot tell us how many rejected answers were actually correct. On 55 unanswerable questions the pipeline withheld 45 answers, including 31 rejected outputs. Reporting 45 correct abstentions would overstate evidence recognition.
+
+A separate [assistant review](benchmarks/qasper_labels.json) of all 50 returned test answers classified 12 as correct, 10 as partial, 26 as misses and two as unsupported. The frequent misses show how a quote can support an answer that fails to address the question. These exploratory labels come from one AI reviewer. Independent human review is still needed to estimate hallucination rates.
+
+### Held-out retrieval
+
+The 245 answerable test questions contribute to retrieval metrics. The other 55 have no positive evidence target. The paired bootstrap compares identical question–paper pairs.
+
+| Retriever | Recall@5 | Recall@10 | Precision@5 | MRR@10 | nDCG@10 | Search P95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 46.36% | 64.56% | 19.67% | 0.441 | 0.382 | 0.56 ms |
+| MiniLM | 55.20% | 70.76% | 25.55% | 0.561 | 0.474 | 9.45 ms |
+| BGE-small | 60.80% | 73.38% | 27.67% | 0.604 | 0.499 | 16.85 ms |
+| BGE-base | 58.23% | 74.75% | 26.37% | 0.593 | 0.490 | 25.74 ms |
+| E5-base | 63.19% | 75.78% | 27.76% | 0.604 | 0.501 | 28.70 ms |
+| BGE-M3 | 66.64% | 77.64% | 30.53% | 0.658 | 0.533 | 48.54 ms |
+
+BGE-M3 had the highest observed evidence recall, 20.3 percentage points above BM25 at rank five (paired 95% interval 15.1–25.4 points). BGE-small gained 14.4 points (9.0–19.9) with lower P95 search latency than BGE-M3. BGE-M3 used half precision and smaller batches on MPS. P95 includes all 300 test queries. See the [aggregate results](benchmarks/qasper_results.json) for both splits, model versions, denominators and uncertainty. Comparisons are exploratory and intervals are unadjusted for multiple comparisons.
+
+### Resume wording supported by the real-paper run
+
+> Benchmarked five embedding models and BM25 on 24,140 passages from 500 NLP papers. BGE-M3 raised within-paper evidence Recall@5 from 46.4% to 66.6% across 245 answerable held-out queries.
+
 ## Local baseline
 
-The [raw report](benchmarks/baseline.json) contains five trials on macOS arm64 with Python 3.14.2 and PyMuPDF 2.3. All inputs were generated locally. This measures a controlled workload. The repository has no evaluated corpus of real research papers yet.
+The [raw report](benchmarks/baseline.json) contains five trials on macOS arm64 with Python 3.14.2 and PyMuPDF 2.3. All inputs were generated locally. This measures a controlled workload. The real-paper evaluation above measures the QA pipeline separately.
 
 | Measurement | Result |
 | --- | ---: |
