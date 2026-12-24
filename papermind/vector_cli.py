@@ -2,12 +2,13 @@
 import fcntl
 import json
 import os
+import sqlite3
 from contextlib import closing
 
 from .chunking import STRATEGIES
 from .embeddings import Encoder, MODELS
 
-COMMANDS = ("embed", "semantic-search", "vector-delete")
+COMMANDS = ("embed", "semantic-search", "hybrid-search", "vector-delete")
 
 
 def configure(commands):
@@ -15,13 +16,17 @@ def configure(commands):
     embed.add_argument("--batch-size", type=int, default=16)
     embed.add_argument("--force", action="store_true", help="Re-encode unchanged passages")
     search = commands.add_parser("semantic-search", help="Search Qdrant by cosine similarity")
-    search.add_argument("query")
-    search.add_argument("--limit", type=int, default=5)
-    search.add_argument("--year", type=int)
-    search.add_argument("--section")
-    search.add_argument("--version")
+    hybrid = commands.add_parser("hybrid-search", help="Fuse BM25 and Qdrant rankings")
+    hybrid.add_argument("--candidates", type=int, default=20, help="Results per retriever")
+    hybrid.add_argument("--rrf-k", type=int, default=60)
+    for command in (search, hybrid):
+        command.add_argument("query")
+        command.add_argument("--limit", type=int, default=5)
+        command.add_argument("--year", type=int)
+        command.add_argument("--section")
+        command.add_argument("--version")
     delete = commands.add_parser("vector-delete", help="Remove a paper from one vector collection")
-    for command in (embed, search, delete):
+    for command in (embed, search, hybrid, delete):
         command.add_argument("--paper-id", required=command is delete)
         command.add_argument("--strategy", choices=STRATEGIES, default="section-aware")
         command.add_argument("--model", choices=MODELS, default="bge-small")
@@ -46,15 +51,22 @@ def run(args):
         with closing(QdrantClient(**options)) as client:
             index = VectorIndex(client, Encoder(args.model, args.device),
                                 args.strategy, args.namespace or "papermind", server=bool(url))
-            if args.command == "embed":
+            if args.command in ("embed", "hybrid-search"):
                 path = args.data / "indexes" / f"{args.strategy}.sqlite3"
                 if not path.is_file():
                     raise ValueError(f"Run chunk --strategy {args.strategy} first")
+            if args.command == "embed":
                 print(json.dumps(index.sync(path, args.batch_size, args.paper_id, args.force)))
             elif args.command == "vector-delete":
                 print(json.dumps(dict(collection=index.name, removed=index.delete(args.paper_id))))
             else:
-                for hit in index.search(args.query, args.limit, paper_id=args.paper_id, year=args.year,
-                                        section=args.section, version=args.version):
+                filters = dict(paper_id=args.paper_id, year=args.year, section=args.section, version=args.version)
+                if args.command == "hybrid-search":
+                    from .hybrid import search
+                    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                        hits = search(db, index, args.query, args.limit, args.candidates, args.rrf_k, **filters)
+                else:
+                    hits = index.search(args.query, args.limit, **filters)
+                for hit in hits:
                     print(json.dumps(hit, ensure_ascii=False))
     return 0

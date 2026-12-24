@@ -38,7 +38,7 @@ def build(db, sources, config):
     return counts
 
 
-def search(db, query, limit=5):
+def search(db, query, limit=5, *, paper_id=None, year=None, version=None, section=None):
     terms = list(dict.fromkeys(re.findall(r"[^\W_]+", query.casefold())))
     if not terms or len(terms) > 64 or not 1 <= limit <= 100:
         raise ValueError("Use 1–64 search terms and a limit of 1–100")
@@ -46,8 +46,15 @@ def search(db, query, limit=5):
     rows = db.execute("""
         SELECT chunks.payload, bm25(lookup,1.0,0.6,0.2) AS score
         FROM lookup JOIN chunks ON chunks.rowid=lookup.rowid
-        WHERE lookup MATCH ? ORDER BY score, chunks.rowid LIMIT ?
-    """, (expression, limit))
+        WHERE lookup MATCH :expression
+          AND (:pid IS NULL OR json_extract(chunks.payload, '$.paper_id')=:pid)
+          AND (:year IS NULL OR json_extract(chunks.payload, '$.year')=:year)
+          AND (:version IS NULL OR json_extract(chunks.payload, '$.version')=:version)
+          AND (:section IS NULL OR EXISTS (
+                SELECT 1 FROM json_each(chunks.payload, '$.section_path') WHERE value=:section))
+        ORDER BY score, chunks.rowid LIMIT :count
+    """, dict(expression=expression, pid=paper_id, year=year, version=version,
+              section=section, count=limit))
     for payload, score in rows:
         result = json.loads(payload)
         result["score"] = -score
