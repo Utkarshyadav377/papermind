@@ -7,8 +7,9 @@ from contextlib import closing
 
 from .chunking import STRATEGIES
 from .embeddings import Encoder, MODELS
+from .rag import LocalGenerator, MIN_SCORE, ask
 
-COMMANDS = ("embed", "semantic-search", "hybrid-search", "vector-delete")
+COMMANDS = ("embed", "semantic-search", "hybrid-search", "vector-delete", "ask")
 
 
 def configure(commands):
@@ -19,14 +20,17 @@ def configure(commands):
     hybrid = commands.add_parser("hybrid-search", help="Fuse BM25 and Qdrant rankings")
     hybrid.add_argument("--candidates", type=int, default=20, help="Results per retriever")
     hybrid.add_argument("--rrf-k", type=int, default=60)
-    for command in (search, hybrid):
+    qa = commands.add_parser("ask", help="Answer a question from cited Qdrant passages")
+    qa.add_argument("--min-score", type=float, default=MIN_SCORE)
+    qa.add_argument("--context-tokens", type=int, default=4096)
+    for command in (search, hybrid, qa):
         command.add_argument("query")
         command.add_argument("--limit", type=int, default=5)
         command.add_argument("--year", type=int)
         command.add_argument("--section")
         command.add_argument("--version")
     delete = commands.add_parser("vector-delete", help="Remove a paper from one vector collection")
-    for command in (embed, search, hybrid, delete):
+    for command in (embed, search, hybrid, delete, qa):
         command.add_argument("--paper-id", required=command is delete)
         command.add_argument("--strategy", choices=STRATEGIES, default="section-aware")
         command.add_argument("--model", choices=MODELS, default="bge-small")
@@ -61,6 +65,11 @@ def run(args):
                 print(json.dumps(dict(collection=index.name, removed=index.delete(args.paper_id))))
             else:
                 filters = dict(paper_id=args.paper_id, year=args.year, section=args.section, version=args.version)
+                if args.command == "ask":
+                    result = ask(index, LocalGenerator(args.device), args.query, limit=args.limit,
+                                 min_score=args.min_score, budget=args.context_tokens, **filters)
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    return 0
                 if args.command == "hybrid-search":
                     from .hybrid import search
                     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
