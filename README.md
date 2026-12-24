@@ -186,3 +186,18 @@ python -m papermind vector-delete --paper-id 2106.09685
 By default Qdrant runs embedded with persistent storage under `data/qdrant/`. The CLI shares the project's local writer lock. For a server, set `PAPERMIND_QDRANT_URL`, provide `PAPERMIND_QDRANT_API_KEY` via the environment when required and specify a unique `PAPERMIND_NAMESPACE` for each corpus. Use HTTPS for remote connections. Server mode sends vectors and source passage payloads to that endpoint and creates filter indexes. Keep demos separate from live corpora and run one writer per collection across hosts.
 
 Run `python -m benchmarks.vectors` for the five-model experiment, or select a subset with `--models bge-small minilm`. See [retrieval results](BENCHMARKS.md#dense-retrieval).
+
+## Hybrid retrieval
+
+After running `chunk` and `embed` for the same strategy, combine exact terms with semantic matches.
+
+```sh
+python -m papermind hybrid-search "low rank adaptation" --limit 5
+python -m papermind --data data/demo hybrid-search "How were Cedar's parameters updated?" --section Training --year 2024 --limit 1
+```
+
+The command takes the same model, strategy, namespace, device and metadata filters as semantic search. Both retrievers filter before selecting candidates. The default is up to 20 candidates per retriever. Set `--candidates` between your result limit and 100.
+
+Reciprocal rank fusion adds `1 / (k + rank)` for each list containing a passage, using one-based ranks and `--rrf-k 60` by default. The output contains one record per chunk ID. The fused score reflects rank agreement. The `retrieval` object exposes each contributing rank and raw score. Ties sort by chunk ID.
+
+The SQLite snapshot determines which chunks are eligible. Hybrid retrieval drops vector hits absent from that snapshot. A vector-only deletion still leaves the paper eligible through BM25. Refresh both stores after corpus changes and use matching namespaces. See the [hybrid comparison](BENCHMARKS.md#hybrid-retrieval).

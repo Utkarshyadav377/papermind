@@ -92,3 +92,15 @@ BGE-small is the starting point. It found 15 more paraphrased answers than BM25 
 ### Resume wording supported by this run
 
 > Built a Qdrant semantic search pipeline and benchmarked five embedding models on 128 generated passages. BGE-small raised top-three evidence hit rate from 25.0% with BM25 to 71.9% on 32 synthetic paraphrased queries, skipping all 128 embeddings during an unchanged reindex.
+
+## Hybrid retrieval
+
+Run `python -m benchmarks.hybrid` with the vector dependencies. The [raw report](benchmarks/hybrid.json) compares BM25, BGE-small and reciprocal rank fusion on the same 128 synthetic passages and two sets of 32 queries described above. Fusion takes 20 candidates per retriever with k = 60. All three methods return three hits after warm-up.
+
+| Method | Keyword hits | Keyword MRR@3 | Paraphrase hits | Paraphrase MRR@3 | Paraphrase P95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 28/32 | 0.8750 | 8/32 | 0.1771 | 0.16 |
+| BGE-small | 32/32 | 0.8854 | 23/32 | 0.5625 | 7.01 |
+| Hybrid | 32/32 | 1.0000 | 25/32 | 0.5156 | 7.21 |
+
+Fusion found two additional paraphrase answers within the top three compared with BGE-small. Its lower paraphrase MRR@3 indicates a tradeoff in early ranking. For keyword queries it ranked all expected answers first. These results come from repeated templates and a single local run. Keep hybrid search opt-in until independently labeled real-paper queries establish which ranking works best.
