@@ -238,11 +238,14 @@ Run `python -m benchmarks.vectors` for the five-model experiment, or select a su
 After running `chunk` and `embed` for the same strategy, combine exact terms with semantic matches.
 
 ```sh
-python -m papermind hybrid-search "low rank adaptation" --limit 5
+python -m papermind hybrid-search "What is the role of the output projection matrix W_O in LoRA?"
+python -m papermind hybrid-search "low rank adaptation" --candidates 30 --rrf-k 60 --limit 5
 python -m papermind --data data/demo hybrid-search "How were Cedar's parameters updated?" --section Training --year 2024 --limit 1
 ```
 
-The command takes the same model, strategy, namespace, device and metadata filters as semantic search. Both retrievers filter before selecting candidates. The default is up to 20 candidates per retriever. Set `--candidates` between your result limit and 100.
+The command takes the same model, strategy, namespace, device and metadata filters as semantic search. Both retrievers filter before selecting candidates. By default, SQLite BM25 and Qdrant cosine search each contribute up to 30 candidates. Fusion returns up to 20 distinct passages. Set `--candidates` between your result limit and 100.
+
+SQLite treats underscore-separated identifiers such as `W_O` as adjacent tokens. This avoids matches on `W` alone but also matches `W O`. Other query terms such as `LoRA` can match independently.
 
 Reciprocal rank fusion adds `1 / (k + rank)` for each list containing a passage, using one-based ranks and `--rrf-k 60` by default. The output contains one record per chunk ID. The fused score reflects rank agreement. The `retrieval` object exposes each contributing rank and raw score. Ties sort by chunk ID.
 

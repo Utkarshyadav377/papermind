@@ -5,6 +5,7 @@ import os
 import sqlite3
 from contextlib import closing
 
+from .hybrid import CANDIDATES, LIMIT, RRF_K
 from .chunking import STRATEGIES
 from .embeddings import Encoder, MODELS
 from .rag import LocalGenerator, MIN_SCORE, ask
@@ -18,14 +19,15 @@ def configure(commands):
     embed.add_argument("--force", action="store_true", help="Re-encode unchanged passages")
     search = commands.add_parser("semantic-search", help="Search Qdrant by cosine similarity")
     hybrid = commands.add_parser("hybrid-search", help="Fuse BM25 and Qdrant rankings")
-    hybrid.add_argument("--candidates", type=int, default=20, help="Results per retriever")
-    hybrid.add_argument("--rrf-k", type=int, default=60)
+    hybrid.add_argument("--candidates", type=int, default=CANDIDATES, help="Results per retriever (default 30)")
+    hybrid.add_argument("--rrf-k", type=int, default=RRF_K, help="Fusion constant (default 60)")
     qa = commands.add_parser("ask", help="Answer a question from cited Qdrant passages")
     qa.add_argument("--min-score", type=float, default=MIN_SCORE)
     qa.add_argument("--context-tokens", type=int, default=4096)
     for command in (search, hybrid, qa):
         command.add_argument("query")
-        command.add_argument("--limit", type=int, default=5)
+        command.add_argument("--limit", type=int, default=LIMIT if command is hybrid else 5,
+                             help="Maximum results (default %(default)s)")
         command.add_argument("--year", type=int)
         command.add_argument("--section")
         command.add_argument("--version")

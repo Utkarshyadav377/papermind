@@ -136,6 +136,22 @@ BGE-small is the starting point. It found 15 more paraphrased answers than BM25 
 
 ## Hybrid retrieval
 
+### Phase 6 on real papers
+
+Run `python -m benchmarks.qasper download` and then `python -m benchmarks.qasper_hybrid --device mps --output benchmarks/qasper_hybrid_results.json` with the vector dependencies installed. Use CPU or CUDA as appropriate. The [report](benchmarks/qasper_hybrid_results.json) uses the same [QASPER splits](benchmarks/QASPER.md) and BGE-small revision as Phase 5. Top-30 checkpoints live separately from the original top-10 rankings. Use `--report-only` to recompute results from both cached rankings.
+
+Each query searches its known paper. We retrieved up to 30 passages per method across 500 papers (24,140 passages). We fused the two lists by chunk ID with reciprocal rank fusion (k = 60) and retained up to 20. The following results cover the 245 answerable questions among 300 held-out papers. Recall measures the mean fraction of annotated evidence paragraphs touched by the returned chunks, counting each paragraph once per question.
+
+| Ranking | Recall@5 | Recall@10 | Recall@20 | MRR@10 |
+| --- | ---: | ---: | ---: | ---: |
+| BM25 | 46.36% | 64.56% | 83.34% | 0.441 |
+| BGE-small | 60.80% | 73.38% | 87.15% | 0.604 |
+| Hybrid | 59.72% | 75.62% | 88.62% | 0.577 |
+
+Hybrid Recall@20 gained 5.28 percentage points over BM25 (paired bootstrap 95% interval +2.62 to +8.31) and 1.47 points over BGE-small (−1.17 to +4.10). The latter interval includes zero. At five passages, fusion trailed BGE-small by 1.07 points (−5.16 to +3.13). Keep hybrid search opt-in for candidate generation. The five-passage QA default remains BGE-small. This experiment measures within-paper retrieval only. It does not measure answer quality or live latency.
+
+### Earlier synthetic comparison
+
 Run `python -m benchmarks.hybrid` with the vector dependencies. The [raw report](benchmarks/hybrid.json) compares BM25, BGE-small and reciprocal rank fusion on the same 128 synthetic passages and two sets of 32 queries described above. Fusion takes 20 candidates per retriever with k = 60. All three methods return three hits after warm-up.
 
 | Method | Keyword hits | Keyword MRR@3 | Paraphrase hits | Paraphrase MRR@3 | Paraphrase P95 (ms) |
@@ -144,7 +160,7 @@ Run `python -m benchmarks.hybrid` with the vector dependencies. The [raw report]
 | BGE-small | 32/32 | 0.8854 | 23/32 | 0.5625 | 7.01 |
 | Hybrid | 32/32 | 1.0000 | 25/32 | 0.5156 | 7.21 |
 
-Fusion found two additional paraphrase answers within the top three compared with BGE-small. Its lower paraphrase MRR@3 indicates a tradeoff in early ranking. For keyword queries it ranked all expected answers first. These results come from repeated templates and a single local run. Keep hybrid search opt-in until independently labeled real-paper queries establish which ranking works best.
+Fusion found two additional paraphrase answers within the top three compared with BGE-small. Its lower paraphrase MRR@3 indicates a tradeoff in early ranking. For keyword queries it ranked all expected answers first. These results come from repeated templates and a single local run. The real-paper comparison above uses the current defaults.
 
 ## Cited question answering
 

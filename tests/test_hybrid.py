@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 import unittest
 from unittest.mock import Mock
 
@@ -54,3 +55,40 @@ class HybridTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 search(self.db, self.index, "layers", **options)
         self.index.search.assert_not_called()
+
+    def test_identifier_phrase(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            sources = []
+            for i, text in enumerate(["W and O are variables.", "LoRA modifies W_O.", "W_Q and W_V."]):
+                block = dict(type="text", text=text, page=1, bbox=[0, 0, 1, 1])
+                sources.append((dict(title="LoRA", blocks=[block], sections=[]),
+                                dict(paper_id=str(i), version="v1", year=2024, source_url=None)))
+            build(db, sources, Config())
+            self.assertEqual([r["paper_id"] for r in lexical(db, r"\(W_O\)")], ["1"])
+            self.assertEqual(next(lexical(db, "LoRA W_O"))["paper_id"], "1")
+
+    def test_default_candidate_pool_and_cli(self):
+        import argparse
+        from papermind.vector_cli import configure
+        parser = argparse.ArgumentParser()
+        configure(parser.add_subparsers())
+        args = parser.parse_args(["hybrid-search", "LoRA"])
+        self.assertEqual((args.candidates, args.limit, args.rrf_k), (30, 20, 60))
+        self.assertEqual(parser.parse_args(["ask", "LoRA"]).limit, 5)
+        dense = [dict(chunk_id=str(i), score=1) for i in range(30)]
+        hits = fuse([dense[-1]], dense)
+        self.assertEqual(len(hits), 20)
+        self.assertEqual(hits[0]["chunk_id"], "29")
+        self.assertAlmostEqual(hits[0]["score"], 1/61 + 1/90)
+        self.index.search.return_value = []
+        search(self.db, self.index, "LoRA")
+        self.index.search.assert_called_once_with("LoRA", 30)
+
+    def test_candidate_recall_deduplicates_and_cuts_at_twenty(self):
+        from benchmarks.qasper_hybrid import metrics
+        hits = [dict(chunk_id=i) for i in range(21)]
+        mapping = {i: {"a"} for i in range(21)}
+        mapping[19], mapping[20] = {"b"}, {"c"}
+        scores = metrics(hits, {"a", "b", "c"}, mapping)
+        self.assertEqual(scores["recall10"], 1/3)
+        self.assertEqual(scores["recall20"], 2/3)
