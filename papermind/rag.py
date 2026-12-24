@@ -137,12 +137,13 @@ def validate(raw, context):
     return dict(answer=answer.strip(), abstained=False, citations=citations)
 
 
-def ask(index, generator, question, *, limit=5, min_score=MIN_SCORE, budget=4096, **filters):
+def ask(index, generator, question, *, limit=5, min_score=MIN_SCORE, budget=4096,
+        retrieval_query=None, **filters):
     if not question.strip() or not 1 <= limit <= 20:
         raise ValueError("Supply a question and a passage limit of 1–20")
     if not -1 <= min_score <= 1 or not 256 <= budget <= 16384:
         raise ValueError("Use a cosine threshold in [-1,1] and a prompt budget of 256–16384")
-    hits = index.search(question, limit, **filters)
+    hits = index.search(retrieval_query or question, limit, **filters)
     context, excerpts, seen = [], [], set()
     prompt = None
     for hit in hits:
@@ -167,12 +168,12 @@ def ask(index, generator, question, *, limit=5, min_score=MIN_SCORE, budget=4096
 
 
 def ask_reranked(db, index, generator, question, encoder, *, limit=5, threshold=None,
-                 per_paper=2, expand=False, budget=4096, **filters):
+                 per_paper=2, expand=False, budget=4096, retrieval_query=None, **filters):
     """Pack complete passages with the generator's tokenizer, preserving citation locations."""
     from .rerank import candidates, select
     if not question.strip() or not 256 <= budget <= 16384:
         raise ValueError("Supply a question and a prompt budget of 256–16384")
-    hits = candidates(db, index, question, encoder, **filters)
+    hits = candidates(db, index, retrieval_query or question, encoder, **filters)
 
     def render(items):
         return generator.prompt(question, [

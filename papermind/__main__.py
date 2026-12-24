@@ -2,18 +2,23 @@ import argparse
 import fcntl
 import json
 import logging
+import json
 import os
 import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
 
-from . import vector_cli
+from . import vector_cli, rewrite
 from .arxiv import Client, FetchError, query
 from .pipeline import collect, connect, download, permissions, records
 
 
 def run(args):
+    if args.command == "rewrite-query":
+        _, info = rewrite.prepare(args)
+        print(json.dumps(info, ensure_ascii=False))
+        return 0
     if args.command in vector_cli.COMMANDS:
         return vector_cli.run(args)
     if args.command in ("chunk", "search", "passages"):
@@ -61,6 +66,11 @@ def main():
     parser = argparse.ArgumentParser(prog="python3 -m papermind")
     parser.add_argument("--data", type=Path, default=Path("data"))
     commands = parser.add_subparsers(dest="command", required=True)
+    preview = commands.add_parser("rewrite-query", help="Preview a retrieval query without searching")
+    preview.add_argument("query")
+    preview.add_argument("--device", choices=["cpu", "cuda", "mps"])
+    rewrite.configure(preview)
+    preview.set_defaults(rewrite_mode="rules")
     sync = commands.add_parser("sync")
     sync.add_argument("--topic")
     sync.add_argument("--category")

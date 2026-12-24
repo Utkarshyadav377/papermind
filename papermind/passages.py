@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .chunking import Config, STRATEGIES, passages
 from .pipeline import records
+from . import rewrite
 
 
 def build(db, sources, config):
@@ -111,6 +112,7 @@ def configure(commands):
     chunk.add_argument("--year", type=int)
     find = commands.add_parser("search", help="Search a passage index")
     find.add_argument("query")
+    rewrite.configure(find)
     find.add_argument("--limit", type=int, default=5)
     export = commands.add_parser("passages", help="Export searchable passages as JSONL")
     export.add_argument("--include-parents", action="store_true")
@@ -132,7 +134,10 @@ def run(args):
         raise ValueError(f"Run chunk --strategy {args.strategy} first")
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if args.command == "search":
-            for item in search(db, args.query, args.limit):
+            query, info = rewrite.prepare(args)
+            for item in search(db, query, args.limit):
+                if info:
+                    item["rewrite"] = info
                 print(json.dumps(item, ensure_ascii=False))
         else:
             sql = "SELECT payload FROM chunks"

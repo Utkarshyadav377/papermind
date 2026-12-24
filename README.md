@@ -267,3 +267,23 @@ The cross-encoder scores the question and each of up to 20 fused passages togeth
 - `--limit 5` sets the final passage count (1–20). By default, the first pass takes up to two passages per paper. Remaining slots are filled in score order. Adjust with `--per-paper` or set it to the limit to preserve score order.
 - For a parent-child index, pass `--strategy parent-child --expand-parents`. Selection scores the child, includes its parent only once and records the matched `child_id` alongside the parent's source locations. If the parent exceeds the QA budget, selection tries the child.
 - Reranked QA counts the complete prompt using the Qwen tokenizer. It skips oversized passages and tries lower-ranked ones until the limit or candidate pool is exhausted. If none fit or pass the cutoff, QA abstains without generation. `prompt_tokens` excludes up to 160 additional generated tokens.
+
+## Phase 8 · Query rewriting
+
+Preview how PaperMind will search before running retrieval. The default preview uses local English rules with no index or model dependency.
+
+```sh
+python -m papermind rewrite-query "hey could you please tell me how LoRA reduces params thanks!"
+python -m papermind rewrite-query "how LoRA reduce params" --rewrite-llm
+```
+
+The first preview returns `how LoRA reduces parameters`. Add one of the following flags to `search`, `semantic-search`, `hybrid-search`, `rerank-search` or `ask`. Without a flag, the existing pipeline uses the original query.
+
+- `--rewrite` removes common conversational wrappers, expands selected lowercase shorthand and repairs a small vocabulary of typing mistakes. Quoted phrases, inline code, math spans and compound identifiers such as `W_O` are protected in common formats.
+- `--rewrite-llm` applies the rules and then requests a grammar edit from the local Phase 5 Qwen model. Install `requirements-rag.txt` first. The model may be downloaded on first use. The editor skips long questions and sensitive syntax such as inline math. It falls back to the rules query when the output changes the ordered content tokens, drops a negation or adds numbers. These checks cannot guarantee equivalent meaning.
+
+```sh
+python -m papermind --data data/qa-demo ask "pls which encoder was selected for Aspen thanks" --rewrite --reranker minilm
+```
+
+The retrieval and reranking stages use the edited query. The generator still receives the original question. Results include a `rewrite` record with the original and effective queries, requested mode and change status. Metadata filters and citation checks are unchanged. Review ambiguous abbreviations with the preview command. The [stress test](BENCHMARKS.md#query-rewriting) measures the rules option separately.
