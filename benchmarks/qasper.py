@@ -174,10 +174,10 @@ def inspect(root):
         print(sum(counts), min(counts), max(counts), flush=True)
 
 
-def lexical(root, split):
+def lexical(root, split, *, depth=10):
     """Use the Phase 3 BM25 implementation on the same per-paper passage IDs."""
     papers = load(root, split)
-    folder = root / "ranks-v1" / "bm25" / split
+    folder = rank_cache(root, depth) / "bm25" / split
     folder.mkdir(parents=True, exist_ok=True)
     for pid, q in select(papers, split):
         doc, _ = prepare(papers[pid])
@@ -187,7 +187,7 @@ def lexical(root, split):
             build(db, [(doc, items[0])], CONFIG)
             indexed = time.perf_counter() - start
             start = time.perf_counter()
-            hits = list(search(db, q["question"], 10))
+            hits = list(search(db, q["question"], depth))
             elapsed = time.perf_counter() - start
         row = dict(pid=pid, qid=q["qid"], device="cpu", revision=sqlite3.sqlite_version,
                    annotations=q["annotations"], negative=q["negative"], passages=len(items),
@@ -197,9 +197,13 @@ def lexical(root, split):
         write(folder / (order(q["qid"]) + ".json"), row)
 
 
-def rank(root, split, name, device):
+def rank_cache(root, depth):
+    return root / ("ranks-v1" if depth == 10 else f"ranks-v1-top{depth}")
+
+
+def rank(root, split, name, device, *, depth=10):
     if name == "bm25":
-        return lexical(root, split)
+        return lexical(root, split, depth=depth)
     import uuid
     from qdrant_client import QdrantClient, models
     from papermind.embeddings import Encoder
@@ -215,7 +219,7 @@ def rank(root, split, name, device):
         encoder.model.half().to(device)
     papers = load(root, split)
     cases = select(papers, split)
-    folder = root / "ranks-v1" / name / split
+    folder = rank_cache(root, depth) / name / split
     folder.mkdir(parents=True, exist_ok=True)
     for n, (pid, q) in enumerate(cases, 1):
         out = folder / (order(q["qid"]) + ".json")
@@ -238,7 +242,7 @@ def rank(root, split, name, device):
                 client.upsert(index.name, points, wait=True)
             indexed = time.perf_counter() - start
             start = time.perf_counter()
-            hits = index.search(q["question"], 10)
+            hits = index.search(q["question"], depth)
             elapsed = time.perf_counter() - start
         row = dict(pid=pid, qid=q["qid"], device=device, profile=profile, revision=encoder.spec.revision,
                    annotations=q["annotations"], negative=q["negative"], passages=len(items),
@@ -285,8 +289,8 @@ def grade(result, case):
     return row
 
 
-def ranked(root, split, name, pid, case):
-    path = root / "ranks-v1" / name / split / (order(case["qid"]) + ".json")
+def ranked(root, split, name, pid, case, *, depth=10):
+    path = rank_cache(root, depth) / name / split / (order(case["qid"]) + ".json")
     row = json.loads(path.read_text())
     revision = sqlite3.sqlite_version if name == "bm25" else MODELS[name].revision
     if (row["pid"], row["qid"], row["revision"]) != (pid, case["qid"], revision):

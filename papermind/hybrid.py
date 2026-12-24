@@ -2,7 +2,12 @@
 from .passages import search as lexical_search
 
 
-def fuse(lexical, dense, limit=5, k=60):
+CANDIDATES = 30
+LIMIT = 20
+RRF_K = 60
+
+
+def fuse(lexical, dense, limit=LIMIT, k=RRF_K):
     if not 1 <= limit <= 100 or k < 1:
         raise ValueError("Use a limit of 1–100 and a positive RRF constant")
     results = {}
@@ -19,7 +24,7 @@ def fuse(lexical, dense, limit=5, k=60):
     return sorted(results.values(), key=lambda r: (-r["score"], r["chunk_id"]))[:limit]
 
 
-def search(db, index, query, limit=5, candidates=20, k=60, **filters):
+def search(db, index, query, limit=LIMIT, candidates=CANDIDATES, k=RRF_K, **filters):
     if not 1 <= limit <= candidates <= 100 or k < 1:
         raise ValueError("Require 1 <= limit <= candidates <= 100 and a positive RRF constant")
     lexical = list(lexical_search(db, query, candidates, **filters))

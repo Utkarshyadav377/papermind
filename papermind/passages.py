@@ -39,8 +39,10 @@ def build(db, sources, config):
 
 
 def search(db, query, limit=5, *, paper_id=None, year=None, version=None, section=None):
-    terms = list(dict.fromkeys(re.findall(r"[^\W_]+", query.casefold())))
-    if not terms or len(terms) > 64 or not 1 <= limit <= 100:
+    # FTS5 splits underscores. Quote the whole identifier as a phrase so
+    # W_O never matches a standalone W or O in an unrelated equation.
+    terms = list(dict.fromkeys(re.findall(r"[^\W_]+(?:_+[^\W_]+)*", query.casefold())))
+    if not terms or sum(len(re.findall(r"[^\W_]+", term)) for term in terms) > 64 or not 1 <= limit <= 100:
         raise ValueError("Use 1–64 search terms and a limit of 1–100")
     expression = " OR ".join(f'"{word}"' for word in terms)
     rows = db.execute("""
