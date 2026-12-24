@@ -282,3 +282,9 @@ With the vector dependencies installed, run the following from the repository ro
 python -m benchmarks.qasper download
 python -m benchmarks.query_rewrite --device mps --output data/qasper/rewrite-results.json
 ```
+
+## Local web cache
+
+On a ten-paper, 600-passage library the first title-aware QA request took 14,258 ms, including local model loading. The next 100 identical requests all returned the same cited answer and passages. Median HTTP latency on those hits was **1.09 ms** and nearest-rank P95 was **1.42 ms**. The measurement includes localhost HTTP transfer and JSON decoding. It excludes browser rendering. The process used local Apple MPS inference with model files already on disk.
+
+Run `python -m benchmarks.web` against a freshly started [demo server](README.md#run-the-ten-paper-demo) before submitting that question. The script requires one cache miss and rejects any replay with changed content. See the [recorded run](benchmarks/web_results.json). Repeated inputs deliberately exercise a warm cache. Real traffic hit rate, uncached steady-state latency and concurrent throughput require separate workload measurements.

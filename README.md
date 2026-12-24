@@ -6,6 +6,42 @@ See [Benchmarks and collection metrics](BENCHMARKS.md) for reproducible measurem
 
 The [real-paper benchmark](benchmarks/QASPER.md) evaluates retrieval and answer generation on 500 QASPER papers with separate development and test samples. [Results and limitations](BENCHMARKS.md#real-paper-evaluation) include false abstentions, citation checks and confidence intervals.
 
+## Browser workspace
+
+![PaperMind question composer and research suggestions](docs/workspace.png)
+
+Ask questions with linked evidence, search passages directly, filter by paper and save passages for later. The **Ask** tab includes retrieval settings for keyword search, hybrid fusion and title-aware reranking with optional query rewriting. The frontend is served by FastAPI without a JavaScript build step.
+
+### Run the ten-paper demo
+
+From the repository root on macOS or Linux with Python 3.11+, run the following commands. The first setup downloads the checksum-pinned [QASPER](benchmarks/QASPER.md) archives and model weights. The demo uses ten papers from the evaluation corpus. Use other data for model tuning.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-web.txt
+python -m benchmarks.web_demo
+python -m papermind --data data/workspace embed --batch-size 16
+PAPERMIND_DATA=data/workspace python -m uvicorn papermind.web:app --host 127.0.0.1 --port 8000
+```
+
+Visit [PaperMind](http://127.0.0.1:8000) or the [interactive API](http://127.0.0.1:8000/docs). Allow time for the first model-backed question. For an existing library, point `PAPERMIND_DATA` at its data directory (default `data`). The service reads the local section-aware SQLite snapshot and matching local BGE-small Qdrant collection. Leave `PAPERMIND_QDRANT_URL` unset when indexing for this demo. With only SQLite, use keyword search. Set `PAPERMIND_DEVICE` to `cpu`, `mps` or `cuda` to override automatic device choice.
+
+### API and caching
+
+- `GET /api/status` returns index availability, library counts and cache hits and misses.
+- `GET /api/papers` lists paper metadata and passage counts.
+- `POST /api/query` accepts `question`, `mode` (ask or search), `method` (keyword, hybrid or reranked), `limit` (1–10), optional `paper_id` and `rewrite`. Ask returns the verified answer or abstention, citations and selected context. Search skips generation. Both include `cached` and `elapsed_ms`.
+
+```sh
+curl http://127.0.0.1:8000/api/query -H 'Content-Type: application/json' \
+  -d '{"question":"Why is launching a slot tagger for a new assistant domain expensive?","mode":"ask","method":"reranked"}'
+```
+
+Use **one worker on localhost**. This is a single-user application with no authentication. A shared library lock prevents concurrent CLI updates. Stop the service before changing the indexes, sync both stores and restart. The app keeps a process-local LRU of 128 successful responses, including abstentions, with a ten-minute expiration. The key includes the question and all retrieval options. A restart clears the cache. Local inference is serialized to limit model memory and duplicate concurrent work. Requests that wait more than 30 seconds for the worker return HTTP 503. The last 30 questions and bookmarked excerpts persist in browser local storage on this origin. Clear history or remove bookmarks before sharing a browser.
+
+See the [cache benchmark](BENCHMARKS.md#local-web-cache). For the optional browser test with Google Chrome installed, run `python -m pip install playwright` and `python -m benchmarks.browser_smoke` against the demo.
+
 ## Six-way RAG evaluation
 
 [Compare six retrieval pipelines](BENCHMARKS.md#six-way-rag-evaluation) on 100 held-out questions spanning ten papers. The [200-question evaluation set](benchmarks/evalset/README.md) includes an offline review worksheet and a second, paper-disjoint development split. Independent human verification is pending.
@@ -19,7 +55,7 @@ Use Python 3.11+ on macOS or Linux and run from the project root. Ingestion alon
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt -r requirements-api.txt httpx
 python -m unittest discover -v
 ```
 
