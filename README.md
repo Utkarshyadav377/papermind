@@ -1,6 +1,6 @@
 # PaperMind
 
-PaperMind collects versioned arXiv papers and turns permitted PDFs into structured JSON for retrieval. Each content block points back to a page and bounding box in its source PDF.
+PaperMind answers research questions with cited passages from permitted, versioned arXiv papers. Each content block points back to a page and bounding box in its source PDF.
 
 See [Benchmarks and collection metrics](BENCHMARKS.md) for reproducible measurements and the local baseline.
 
@@ -14,6 +14,50 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -v
 ```
+
+## Phase 5 · Ask a research question
+
+PaperMind embeds a question with BGE-small, searches Qdrant for five passages and sends the qualifying excerpts to a local Qwen2.5-1.5B-Instruct model. The CLI prints one JSON object containing the answer, citations and retrieval details. Generation runs locally. A remote Qdrant instance receives the query vector and filters when configured.
+
+### Try the demo
+
+Install the dependencies in your active virtual environment. A first run downloads the pinned models, including approximately 3 GB for the generator. Allow additional RAM for inference. This demo uses the benchmark's 200-token passages. If you already have the QA demo index, skip its creation.
+
+```sh
+python -m pip install -r requirements-rag.txt
+python -m benchmarks.chunking --demo-dir data/qa-demo --demo-size 200
+python -m papermind --data data/qa-demo embed --batch-size 8
+python -m papermind --data data/qa-demo ask "Which encoder was selected for Aspen?"
+```
+
+Try a question that the synthetic passages cannot answer.
+
+```sh
+python -m papermind --data data/qa-demo ask "What GPU model was used to train Willow?"
+```
+
+### Query your papers
+
+After ingestion and parsing, build the passage snapshot and synchronize Qdrant. Repeat those two steps after corpus changes. Use an identical strategy, embedding model and namespace for indexing and questions.
+
+```sh
+python -m papermind chunk
+python -m papermind embed
+python -m papermind ask "How does the proposed approach reduce training cost?"
+```
+
+- Use `--paper-id`, `--version`, `--year` and `--section` to narrow retrieval before ranking. The optional `--model` selects the embedding model. The generator is pinned in `papermind/rag.py`.
+- `--limit` sets the number of retrieved passages (default 5). The initial `--min-score 0.45` sets the minimum cosine similarity. Calibrate it for each corpus and embedding model.
+- The initial `--context-tokens 4096` covers the complete chat prompt. The generator counts tokens with its own tokenizer and skips whole excerpts that do not fit. For longer passages, the prompt favors whole sentences sharing question terms plus the sentence following the best match. It can generate up to 160 additional tokens. The prompt uses the retrieved child text for parent-child indexes.
+- Use `--device cpu`, `mps` or `cuda` to override automatic device selection for both models. Once weights are cached, set `HF_HUB_OFFLINE=1` for offline model loading.
+
+### Read the result
+
+Each citation includes the supporting quote, paper title, version, source URL when available, section path, chunk ID, cosine score and page locations. Bounding boxes and page ranges cover the cited passage. They may include more text than the quote. The application resolves citation metadata from Qdrant, matches a short answer to a supporting sentence in the prompt and rejects numbers missing from quoted support. It abstains if multiple papers match the same answer. This baseline handles single-sentence answers. Multi-paper synthesis requires a separate evaluation.
+
+Check `abstained` before using the answer. Low scores, missing context, a model abstention, malformed output or unverifiable evidence yield an empty citation list and a reason. Missing models or indexes are operational errors. Valid source quotes do not guarantee that every claim follows from them. Review the evidence before relying on a conclusion.
+
+Run `python -m benchmarks.rag` for the [end-to-end QA baseline](BENCHMARKS.md#cited-question-answering).
 
 ## Parse documents
 
