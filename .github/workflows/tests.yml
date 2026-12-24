@@ -20,5 +20,5 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -r requirements.txt -r requirements-api.txt httpx
       - run: python -m unittest discover -v
