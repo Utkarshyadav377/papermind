@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import hybrid, library, overview, passages, rag, rerank, rewrite
+from . import hybrid, library, overview, passages, rag, reading, rerank, rewrite
 from .embeddings import Encoder
 
 STATIC = Path(__file__).parent / "static"
@@ -149,6 +149,8 @@ class Workspace:
                 raise HTTPException(503, "Vector index missing. Choose keyword search or run embed and restart.")
             elif request.method == "hybrid":
                 hits = hybrid.search(db, self.index, query, limit=request.limit, **filters)
+            elif request.mode == "ask":
+                hits = reading.candidates(db, self.index, query, self.scorer, request.paper_id)
             else:
                 hits = rerank.candidates(db, self.index, query, self.scorer, rerank_titles=True, **filters)
         response = dict(question=question, query=query, mode=request.mode, method=request.method)
@@ -158,7 +160,7 @@ class Workspace:
                 result = summary[1]
             else:
                 result = rag.answer_from_hits(
-                    hits, self.llm, question, limit=request.limit, budget=4096, emit=emit,
+                    hits, self.llm, question, limit=request.limit, budget=4096, emit=emit, interactive=True,
                     collection=self.index.name if self.index else None,
                     encoder=self.scorer if request.method == "reranked" else None)
             lookup = {hit["chunk_id"]: hit for hit in hits}

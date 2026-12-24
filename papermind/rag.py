@@ -59,12 +59,12 @@ class LocalGenerator:
             dtype="auto" if device == "cpu" else torch.float16)
         return model.to(device).eval()
 
-    def prompt(self, question, sources):
+    def prompt(self, question, sources, *, instructions=SYSTEM):
         excerpts = "\n\n".join(
             f"Excerpt {s['id']} ({s['title']}, {s['section']})\n{s['text']}" for s in sources)
         content = f"{excerpts}\n\nQuestion: {question}".replace("<|", "< |")
         messages = [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": instructions},
             {"role": "user", "content": "Excerpt 1\nThe sample had 40 images.\n\nQuestion: How many images?"},
             {"role": "assistant", "content": "The sample had 40 images."},
             {"role": "user", "content": "Excerpt 1\nThe sample had 40 images.\n\nQuestion: Which camera was used?"},
@@ -226,14 +226,17 @@ def ask_reranked(db, index, generator, question, encoder, *, limit=5, threshold=
 
 
 def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None,
-                     per_paper=2, expand=False, collection=None, encoder=None, emit=None):
+                     per_paper=2, expand=False, collection=None, encoder=None, emit=None, interactive=False):
     """Use the exact same ranked evidence for browser display and grounded QA."""
     from .rerank import select
+    from . import reading
 
     def render(items):
-        return generator.prompt(question, [
-            dict(id=i, title=h["title"], section=h["section"], text=h["text"])
-            for i, h in enumerate(items, 1)])
+        sources = [dict(id=i, title=h["title"], section=h["section"], text=h["text"])
+                   for i, h in enumerate(items, 1)]
+        if interactive:
+            return generator.prompt(question, sources, instructions=reading.INSTRUCTIONS)
+        return generator.prompt(question, sources)
 
     context = select(hits, limit, threshold=threshold, per_paper=per_paper, expand=expand,
                      fits=lambda items: generator.count(render(items)) <= budget)
@@ -242,7 +245,13 @@ def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None
         prompt = render(context)
         tokens = generator.count(prompt)
         raw = generator.stream(prompt, emit) if emit else generator.generate(prompt)
-        result = source_answer(raw, context, question)
+        check = reading.check if interactive else source_answer
+        result = check(raw, context, question)
+        if interactive and encoder and result.get("reason") == "unverified_answer":
+            recovered, extra = reading.recover(context, question, generator, encoder, budget)
+            tokens += extra
+            if recovered:
+                result = recovered
     else:
         eligible = any(threshold is None or h["score"] >= threshold for h in hits)
         result = abstain("context_budget" if eligible else "no_relevant_passages")
