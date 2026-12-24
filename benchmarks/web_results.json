@@ -1,0 +1,13 @@
+{
+  "request": {
+    "question": "Why is launching a slot tagger for a new assistant domain expensive?",
+    "mode": "ask",
+    "method": "reranked",
+    "limit": 5
+  },
+  "first_ms": 14258.28,
+  "hits": 100,
+  "misses": 1,
+  "median_hit_ms": 1.09,
+  "p95_hit_ms": 1.42
+}

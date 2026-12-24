@@ -1,0 +1,522 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const paths = {
+  chat: "M21 11a9 9 0 0 1-13 8l-5 1 1-5A9 9 0 1 1 21 11Z M8 10h8 M8 14h5",
+  library: "M4 4v16 M8 4v16 M12 4v16 M16 5l4 14",
+  bookmark: "M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z",
+  history: "M3 12a9 9 0 1 0 2-6L3 9m0-5v5h5 M12 7v5l4 2",
+  layers: "m2 8 10-5 10 5-10 5Z M2 12l10 5 10-5 M2 16l10 5 10-5",
+  down: "m6 9 6 6 6-6",
+  sliders: "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7ZM13 15h4v4h-4Z",
+  spark: "M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 2v6m-3-3h6",
+  search: "M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 6 6 6",
+  arrow: "M12 20V4m-7 7 7-7 7 7",
+  link: "M5 19 19 5M6 5h13v13",
+  refresh: "M4 10A8 8 0 0 1 19 7l1 2m0-5v5h-5M20 14A8 8 0 0 1 5 17l-1-2m0 5v-5h5",
+  x: "m6 6 12 12M6 18 18 6",
+  book: "M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14",
+  chart: "M4 3v17h17M9 15V9m5 6V5m5 10v-3",
+  network:
+    "M10 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M12 7v5H6v4m6-4h6v4",
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML =
+    '<path stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="' +
+    paths[name] +
+    '"/>';
+  return svg;
+}
+document.querySelectorAll("[data-icon]").forEach((i) => i.replaceWith(icon(i.dataset.icon)));
+function node(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function button(label, fn, cls) {
+  const e = node("button", label, cls);
+  e.onclick = fn;
+  return e;
+}
+function load(key) {
+  try {
+    return JSON.parse(localStorage.getItem("papermind." + key)) || [];
+  } catch {
+    return [];
+  }
+}
+function store(key, list) {
+  try {
+    localStorage.setItem("papermind." + key, JSON.stringify(list));
+  } catch {
+    $("stats").textContent = "Browser storage unavailable. Changes are temporary.";
+  }
+}
+const saved = load("saved");
+let historyList = load("history"),
+  papers = [],
+  view = "ask",
+  mode = "ask",
+  busy = false,
+  offset = 0;
+const examples = [
+  ["1808.10059", "Why is launching a slot tagger for a new assistant domain expensive?"],
+  [
+    "1906.00424",
+    "What proportion of reference contract summary words was absent from the original text?",
+  ],
+  [
+    "1906.05685",
+    "Why did the African translation researchers remove duplicate Autshumato sentences?",
+  ],
+  [
+    "2004.02401",
+    "Why can a very small gradient descent step size be costly in neural translation?",
+  ],
+  ["2002.12699", "How many obituaries were annotated?"],
+  [
+    "1809.05807",
+    "How might the dual memory team extend its sentiment work beyond overall predictions?",
+  ],
+];
+function fill(question) {
+  setView("ask");
+  $("question").value = question;
+  $("question").focus();
+}
+function suggestions() {
+  let choices = examples
+    .filter(
+      ([id]) =>
+        papers.some((p) => p.paper_id === id) && (!$("paper").value || $("paper").value === id),
+    )
+    .map((x) => x[1]);
+  if (choices.length < 3)
+    choices.push(
+      "What datasets were used in the experiments?",
+      "How did the authors evaluate their approach?",
+      "What limitations did the authors identify?",
+      "Which baselines did the study compare?",
+    );
+  const cards = document.querySelector(".cards");
+  cards.replaceChildren();
+  for (let i = 0; i < 3; i++) {
+    const text = choices[(i + offset) % choices.length];
+    const b = button("", () => fill(text)),
+      row = node("span", null, "row"),
+      badge = node("b");
+    badge.append(icon(["network", "chart", "book"][i]));
+    row.append(badge, icon("link"));
+    b.append(row, node("span", text));
+    cards.append(b);
+  }
+}
+function scope(id) {
+  $("paper").value = id;
+  $("scopeText").textContent = $("paper").selectedOptions[0]?.textContent || "All papers";
+  offset = 0;
+  suggestions();
+}
+function setView(next) {
+  view = next;
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) => b.classList.toggle("active", b.dataset.view === next));
+  $("ask").hidden = next !== "ask";
+  $("collection").hidden = next === "ask";
+  if (next === "ask") {
+    if (!busy) {
+      $("ask").classList.remove("compact");
+      $("result").replaceChildren();
+      $("question").value = "";
+    }
+  } else {
+    $("filter").value = "";
+    renderCollection();
+  }
+  window.scrollTo(0, 0);
+}
+function pin(hit) {
+  const b = button(
+    "",
+    () => {
+      const i = saved.findIndex((x) => x.chunk_id === hit.chunk_id);
+      if (i < 0) saved.unshift(hit);
+      else saved.splice(i, 1);
+      store("saved", saved);
+      update();
+      if (view === "saved") renderCollection();
+    },
+    "pin",
+  );
+  function update() {
+    const active = saved.some((x) => x.chunk_id === hit.chunk_id);
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", active);
+    b.title = active ? "Remove from saved" : "Save passage";
+    b.setAttribute("aria-label", b.title);
+  }
+  b.append(icon("bookmark"));
+  update();
+  return b;
+}
+function source(hit, library = false) {
+  const item = node("article"),
+    top = node("div", null, "row"),
+    meta = node("div");
+  const pages = hit.page_start
+    ? "p. " + hit.page_start + (hit.page_end > hit.page_start ? "–" + hit.page_end : "")
+    : "";
+  meta.append(
+    node("h3", hit.title),
+    node(
+      "small",
+      [hit.paper_id, hit.year, hit.section, pages, library ? hit.passages + " passages" : ""]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+  );
+  top.append(meta);
+  if (!library) top.append(pin(hit));
+  item.append(top);
+  if (hit.text) item.append(node("p", hit.text));
+  const row = node("div", null, "row");
+  if (hit.source_url && /^https?:\/\//i.test(hit.source_url)) {
+    const a = node("a", "Open paper");
+    a.href = hit.source_url;
+    a.target = "_blank";
+    a.rel = "noreferrer";
+    a.append(icon("link"));
+    row.append(a);
+  }
+  if (library)
+    row.append(
+      button(
+        "Ask this paper",
+        () => {
+          scope(hit.paper_id);
+          fill("");
+        },
+        "primary",
+      ),
+    );
+  item.append(row);
+  return item;
+}
+function renderCollection() {
+  const library = view === "library",
+    items = library ? papers : saved;
+  document.querySelector("#collection h1").textContent = library
+    ? "Paper library"
+    : "Saved passages";
+  const q = $("filter").value.toLowerCase();
+  const shown = items.filter((x) =>
+    [x.title, x.paper_id, x.section, x.text].join(" ").toLowerCase().includes(q),
+  );
+  $("count").textContent =
+    shown.length +
+    " of " +
+    items.length +
+    (library ? " papers" : " passages · Stored in this browser");
+  $("items").replaceChildren(...shown.map((h) => source(h, library)));
+  if (!shown.length)
+    $("items").append(
+      node(
+        "p",
+        q
+          ? "No matches."
+          : library
+            ? "No papers indexed yet."
+            : "Use the bookmark icon on a passage to save it here.",
+        "notice",
+      ),
+    );
+}
+function setMode(next) {
+  mode = next;
+  $("answerMode").classList.toggle("active", mode === "ask");
+  $("searchMode").classList.toggle("active", mode === "search");
+  $("question").placeholder =
+    mode === "ask" ? "What would you like to know?" : "Search passages by topic or keyword…";
+}
+function showResult(data) {
+  const out = $("result");
+  out.replaceChildren();
+  const row = node("div", null, "row");
+  row.append(
+    node(
+      "small",
+      data.method + " · " + (data.cached ? "Cache hit · " : "") + data.elapsed_ms + " ms",
+    ),
+    button("New question", () => fill("")),
+  );
+  out.append(row, node("h2", data.question));
+  if (data.query !== data.question) out.append(node("small", "Searched for “" + data.query + "”"));
+  if (data.mode === "ask") {
+    const answer = node("div", null, "answer");
+    answer.append(
+      node("h2", data.abstained ? "Insufficient evidence" : "Answer"),
+      node("p", data.answer),
+    );
+    for (const c of data.citations) {
+      const quote = node("blockquote", "“" + c.quote + "”");
+      const a = node("a", c.title + " · " + c.section);
+      a.href = "#source-" + c.chunk_id;
+      quote.append(a);
+      answer.append(quote);
+    }
+    out.append(answer);
+  }
+  out.append(node("h2", "Passages (" + data.passages.length + ")"));
+  if (!data.passages.length)
+    out.append(node("p", "No results. Try a broader query or choose all papers."));
+  for (const hit of data.passages) {
+    const entry = source(hit);
+    entry.id = "source-" + hit.chunk_id;
+    out.append(entry);
+  }
+}
+async function submit(event) {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (!question || busy) return;
+  const payload = {
+    question,
+    mode,
+    method: $("method").value,
+    paper_id: $("paper").value || null,
+    limit: Number($("limit").value),
+    rewrite: $("rewrite").checked,
+  };
+  busy = true;
+  $("send").disabled = true;
+  $("ask").classList.add("compact");
+  $("result").replaceChildren(
+    node(
+      "p",
+      mode === "ask"
+        ? "Checking the papers for evidence… First use can take a minute."
+        : "Searching the library…",
+      "notice",
+    ),
+  );
+  try {
+    const r = await fetch("/api/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (!r.ok)
+      throw Error(
+        typeof data.detail === "string" ? data.detail : "Enter a question with 1–64 search terms.",
+      );
+    historyList = [question, ...historyList.filter((q) => q !== question)].slice(0, 30);
+    store("history", historyList);
+    showResult(data);
+  } catch (err) {
+    $("result").replaceChildren(
+      node("p", err.message, "notice"),
+      button("Back", () => fill(question)),
+    );
+  } finally {
+    busy = false;
+    $("send").disabled = false;
+  }
+}
+$("composer").onsubmit = submit;
+$("question").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $("composer").requestSubmit();
+  }
+};
+$("answerMode").onclick = () => setMode("ask");
+$("searchMode").onclick = () => setMode("search");
+$("shuffle").onclick = () => {
+  offset += 2;
+  suggestions();
+};
+$("paper").onchange = (e) => scope(e.target.value);
+$("filter").oninput = renderCollection;
+$("settings").onclick = () => $("options").showModal();
+$("history").onclick = () => {
+  $("queries").replaceChildren(
+    ...historyList.map((q) =>
+      button(q, () => {
+        $("past").close();
+        scope("");
+        fill(q);
+      }),
+    ),
+  );
+  if (!historyList.length)
+    $("queries").append(node("p", "Your recent questions will appear here."));
+  $("clear").hidden = !historyList.length;
+  $("past").showModal();
+};
+$("clear").onclick = () => {
+  historyList = [];
+  store("history", historyList);
+  $("past").close();
+};
+document
+  .querySelectorAll("[data-close]")
+  .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+document
+  .querySelectorAll("[data-view]")
+  .forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+async function init() {
+  suggestions();
+  try {
+    const [status, library] = await Promise.all(
+      ["/api/status", "/api/papers"].map(async (url) => (await fetch(url)).json()),
+    );
+    papers = library;
+    for (const p of papers) $("paper").add(new Option(p.title, p.paper_id));
+    $("status").textContent = status.ready ? "Local workspace" : "No index";
+    $("status").classList.toggle("ready", status.ready);
+    $("stats").textContent = status.ready
+      ? status.papers + " papers   ·   " + status.passages.toLocaleString() + " passages indexed"
+      : "Build a section-aware index and restart the server.";
+    if (!status.vectors) {
+      $("method").value = "keyword";
+      for (const option of $("method").options) option.disabled = option.value !== "keyword";
+      setMode("search");
+    }
+    suggestions();
+    if (view !== "ask") renderCollection();
+  } catch {
+    $("status").textContent = "Offline";
+    $("stats").textContent = "Could not connect to PaperMind.";
+  }
+}
+init();
+
+// An ink landscape, generated once from a fixed seed so reloads keep the same skyline.
+function landscape() {
+  const svg = $("landscape");
+  let seed = 8051;
+  function rand() {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  }
+  let art =
+    '<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f2f6f0"/><stop offset=".6" stop-color="#fff8ea"/><stop offset="1" stop-color="#faf9f5"/></linearGradient><linearGradient id="fog" x2="0" y2="1"><stop offset=".5" stop-color="#faf9f5" stop-opacity="0"/><stop offset=".87" stop-color="#faf9f5" stop-opacity=".72"/><stop offset="1" stop-color="#faf9f5"/></linearGradient><radialGradient id="light"><stop stop-color="#faf9f5"/><stop offset="1" stop-color="#faf9f5" stop-opacity="0"/></radialGradient></defs><rect width="1440" height="510" fill="url(#sky)"/><ellipse cx="720" cy="180" rx="615" ry="337" fill="url(#light)"/><ellipse id="sun" cx="1178" cy="126" rx="53" ry="53" fill="#efab74" opacity=".85"/>';
+  for (let i = 0; i < 34; i++) {
+    const x = rand() * 1440,
+      y = 80 + rand() * 170;
+    art +=
+      '<path d="M' +
+      x +
+      " " +
+      y +
+      "h" +
+      rand() * 126 +
+      '" stroke="#fffdf5" stroke-width="' +
+      (rand() * 4 + 1) +
+      '" opacity=".55"/>';
+  }
+  const shapes = [
+    [140, 175, 143, 182, 176, 225, 254, 258, 282, 251, 220, 195, 169, 125, 161, 102, 135],
+    [213, 175, 202, 228, 268, 284, 298, 322, 311, 313, 265, 234, 217, 183, 151, 190, 158],
+    [174, 217, 235, 276, 272, 312, 339, 343, 350, 341, 315, 309, 260, 242, 211, 226, 184],
+    [236, 252, 298, 327, 352, 367, 378, 395, 386, 377, 354, 339, 321, 288, 261, 242, 258],
+    [294, 320, 357, 384, 407, 434, 444, 448, 460, 432, 412, 397, 383, 345, 330, 295, 279],
+    [352, 383, 410, 442, 471, 489, 502, 512, 512, 502, 491, 467, 453, 421, 392, 372, 344],
+  ];
+  const palette = ["#d9e5dc", "#bfd8cd", "#95bfaf", "#66a192", "#387f75", "#185752"];
+  shapes.forEach((peaks, k) => {
+    let heights = peaks;
+    for (let step = 0; step < 6; step++) {
+      const h = [];
+      for (let i = 1; i < heights.length; i++)
+        h.push(
+          heights[i - 1],
+          (heights[i - 1] + heights[i]) / 2 + (rand() - 0.5) * 34 * Math.pow(0.58, step),
+        );
+      h.push(heights.at(-1));
+      heights = h;
+    }
+    const points = heights.map(
+      (h, i) => ((i * 1440) / (heights.length - 1)).toFixed(1) + "," + h.toFixed(1),
+    );
+    art += '<path d="M' + points.join(" ") + ' V510H0Z" fill="' + palette[k] + '"/>';
+    let strokes = "";
+    for (let i = 0; i < heights.length; i += 1) {
+      const x = (i * 1440) / (heights.length - 1),
+        y = heights[i],
+        len = rand() * 57 + 7;
+      strokes +=
+        "M" +
+        x.toFixed(1) +
+        " " +
+        y.toFixed(1) +
+        "l" +
+        ((x < 720 ? -1 : 1) * len * 0.45).toFixed(1) +
+        " " +
+        len.toFixed(1);
+    }
+    art += '<path d="' + strokes + '" stroke="#295f54" opacity=".10" stroke-width=".85"/>';
+    if (k >= 3) {
+      let trees = "";
+      for (let j = 0; j < 410; j++) {
+        const i = Math.floor(rand() * 1024),
+          x = (i * 1440) / 1024,
+          y = heights[i] + 3;
+        if (x > 374 && x < 1066) continue;
+        const h = (3 + rand() ** 2 * (k - 2) * 21) * (0.3 + Math.abs(x - 720) / 800);
+        trees += "M" + x.toFixed(1) + " " + (y - h).toFixed(1);
+        for (let b = 1; b <= 4; b++) {
+          const w = h * b * 0.032;
+          trees +=
+            "l" +
+            (-w).toFixed(1) +
+            " " +
+            (h * 0.35).toFixed(1) +
+            "h" +
+            (2 * w).toFixed(1) +
+            "l" +
+            (-w).toFixed(1) +
+            " " +
+            (-h * 0.115).toFixed(1);
+        }
+      }
+      art += '<path d="' + trees + '" fill="' + palette[k] + '"/>';
+    }
+  });
+  art += '<rect width="1440" height="510" fill="url(#fog)"/>';
+  for (const [x, y, s] of [
+    [259, 108, 1.1],
+    [296, 85, 0.75],
+    [319, 106, 0.54],
+    [1108, 110, 0.75],
+    [1134, 89, 0.52],
+  ]) {
+    art +=
+      '<path transform="translate(' +
+      x +
+      " " +
+      y +
+      ") scale(" +
+      s +
+      ')" fill="#345951" d="M-13-4Q-4-4 0 0Q4-7 14-7Q5-5 0 3Q-6-2-13-4Z"/>';
+  }
+  svg.innerHTML = art;
+  const sun = $("sun");
+  function resize() {
+    const width = svg.clientWidth;
+    if (!width) return;
+    const small = width < 780;
+    sun.setAttribute("cx", small ? 1235 : 1178);
+    sun.setAttribute("cy", small ? 76 : 126);
+    sun.setAttribute("ry", small ? 34 : 53);
+    sun.setAttribute("rx", ((small ? 34 : 53) * 1440 * svg.clientHeight) / (510 * width));
+  }
+  new ResizeObserver(resize).observe(svg);
+  resize();
+}
+landscape();

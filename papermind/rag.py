@@ -170,10 +170,19 @@ def ask(index, generator, question, *, limit=5, min_score=MIN_SCORE, budget=4096
 def ask_reranked(db, index, generator, question, encoder, *, limit=5, threshold=None,
                  per_paper=2, expand=False, budget=4096, retrieval_query=None, **filters):
     """Pack complete passages with the generator's tokenizer, preserving citation locations."""
-    from .rerank import candidates, select
+    from .rerank import candidates
     if not question.strip() or not 256 <= budget <= 16384:
         raise ValueError("Supply a question and a prompt budget of 256–16384")
     hits = candidates(db, index, retrieval_query or question, encoder, **filters)
+
+    return answer_from_hits(hits, generator, question, limit=limit, budget=budget, threshold=threshold,
+                            per_paper=per_paper, expand=expand, collection=index.name, encoder=encoder)
+
+
+def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None,
+                     per_paper=2, expand=False, collection=None, encoder=None):
+    """Use the exact same ranked evidence for browser display and grounded QA."""
+    from .rerank import select
 
     def render(items):
         return generator.prompt(question, [
@@ -192,5 +201,6 @@ def ask_reranked(db, index, generator, question, encoder, *, limit=5, threshold=
         result = abstain("context_budget" if eligible else "no_relevant_passages")
     return dict(result, question=question, retrieved=len(hits), context_count=len(context),
                 context_ids=[h["chunk_id"] for h in context], prompt_tokens=tokens,
-                reranker=encoder.name, reranker_revision=encoder.revision, threshold=threshold,
-                generator=GENERATOR, generator_revision=REVISION, collection=index.name)
+                reranker=encoder.name if encoder else None,
+                reranker_revision=encoder.revision if encoder else None, threshold=threshold,
+                generator=GENERATOR, generator_revision=REVISION, collection=collection)

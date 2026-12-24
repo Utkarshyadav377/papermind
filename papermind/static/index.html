@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PaperMind · Research workspace</title>
+    <link rel="icon" href="/static/mark.svg" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <button class="brand" data-view="ask"><img src="/static/mark.svg" alt="" />PaperMind</button>
+      <nav>
+        <button data-view="ask" class="active"><i data-icon="chat"></i>Ask</button>
+        <button data-view="library"><i data-icon="library"></i>Library</button>
+        <button data-view="saved"><i data-icon="bookmark"></i>Saved</button>
+      </nav>
+      <div class="tools">
+        <span id="status">Connecting</span
+        ><button id="history" title="Question history" aria-label="Question history">
+          <i data-icon="history"></i>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section id="ask">
+        <svg
+          id="landscape"
+          aria-hidden="true"
+          viewBox="0 0 1440 510"
+          preserveAspectRatio="none"
+        ></svg>
+        <div class="workspace">
+          <div id="intro">
+            <h1>Ask your <em>papers.</em></h1>
+            <p>Explore your research library with answers grounded in citations.</p>
+          </div>
+          <form id="composer">
+            <textarea
+              id="question"
+              aria-label="Research question"
+              placeholder="What would you like to know?"
+              maxlength="600"
+              required
+              rows="2"
+            ></textarea>
+            <div class="actions">
+              <div id="scope">
+                <i data-icon="layers"></i><span id="scopeText">All papers</span
+                ><i data-icon="down"></i
+                ><select id="paper" aria-label="Filter by paper">
+                  <option value="">All papers</option>
+                </select>
+              </div>
+              <button
+                id="settings"
+                type="button"
+                aria-label="Retrieval settings"
+                title="Retrieval settings"
+              >
+                <i data-icon="sliders"></i>
+              </button>
+              <div class="modes">
+                <button id="answerMode" class="active" type="button">
+                  <i data-icon="spark"></i>Ask</button
+                ><button id="searchMode" type="button"><i data-icon="search"></i>Search</button>
+              </div>
+              <button id="send" aria-label="Submit question" title="Submit question">
+                <i data-icon="arrow"></i>
+              </button>
+            </div>
+          </form>
+          <div id="suggestions">
+            <div class="row">
+              <h2>Try a question</h2>
+              <button id="shuffle"><i data-icon="refresh"></i>Shuffle</button>
+            </div>
+            <div class="cards"></div>
+          </div>
+          <div id="result" aria-live="polite"></div>
+        </div>
+      </section>
+      <section id="collection" hidden>
+        <h1></h1>
+        <p id="count"></p>
+        <input
+          type="search"
+          id="filter"
+          aria-label="Filter items"
+          placeholder="Filter by title or keyword…"
+        />
+        <div id="items"></div>
+      </section>
+    </main>
+    <footer>
+      <span id="stats"></span
+      ><a href="/docs" target="_blank" rel="noopener">API docs <i data-icon="link"></i></a>
+    </footer>
+    <dialog id="options">
+      <div class="row">
+        <h2>Retrieval settings</h2>
+        <button data-close aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <label
+        >Retrieval method<select id="method">
+          <option value="reranked">Hybrid + title-aware reranking</option>
+          <option value="hybrid">Hybrid</option>
+          <option value="keyword">Keyword (BM25)</option>
+        </select></label
+      >
+      <label
+        >Passages<select id="limit">
+          <option>3</option>
+          <option selected>5</option>
+          <option>10</option>
+        </select></label
+      >
+      <label><input type="checkbox" id="rewrite" /> Repair typos and remove filler</label>
+      <button class="primary" data-close>Done</button>
+    </dialog>
+    <dialog id="past">
+      <div class="row">
+        <h2>Question history</h2>
+        <button data-close aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <div id="queries"></div>
+      <button id="clear">Clear history</button>
+    </dialog>
+  </body>
+</html>
