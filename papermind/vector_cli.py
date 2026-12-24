@@ -10,7 +10,7 @@ from .hybrid import CANDIDATES, LIMIT, RRF_K
 from .chunking import STRATEGIES
 from .embeddings import Encoder, MODELS
 from .rag import LocalGenerator, MIN_SCORE, ask, ask_reranked
-from . import rerank
+from . import rerank, rewrite
 
 COMMANDS = ("embed", "semantic-search", "hybrid-search", "rerank-search", "vector-delete", "ask")
 
@@ -37,6 +37,7 @@ def configure(commands):
     qa.add_argument("--context-tokens", type=int, default=4096)
     for command in (search, hybrid, ranked, qa):
         command.add_argument("query")
+        rewrite.configure(command)
         command.add_argument("--limit", type=int, default=LIMIT if command is hybrid else 5,
                              help="Maximum results (default %(default)s)")
         command.add_argument("--year", type=int)
@@ -70,6 +71,9 @@ def run(args):
             raise ValueError("Use --min-logit instead of --min-score with a reranker")
         if not model and (args.min_logit is not None or args.expand_parents or args.per_paper != 2):
             raise ValueError("Specify --reranker for reranking options")
+    generator = LocalGenerator(args.device) if args.command == "ask" else None
+    if hasattr(args, "query"):
+        query, info = rewrite.prepare(args, generator)
     args.data.mkdir(parents=True, exist_ok=True)
     with (args.data / "worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -94,24 +98,30 @@ def run(args):
                                    per_paper=args.per_paper, expand=args.expand_parents)
                     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
                         if args.command == "ask":
-                            result = ask_reranked(db, index, LocalGenerator(args.device), args.query,
-                                                  encoder, budget=args.context_tokens, **options, **filters)
+                            result = ask_reranked(db, index, generator, args.query, encoder,
+                                                  retrieval_query=query, budget=args.context_tokens, **options, **filters)
+                            if info:
+                                result["rewrite"] = info
                             print(json.dumps(result, ensure_ascii=False, indent=2))
                             return 0
-                        hits = rerank.select(rerank.candidates(db, index, args.query, encoder, **filters),
+                        hits = rerank.select(rerank.candidates(db, index, query, encoder, **filters),
                                              **options)
                 elif args.command == "ask":
-                    result = ask(index, LocalGenerator(args.device), args.query, limit=args.limit,
+                    result = ask(index, generator, args.query, limit=args.limit, retrieval_query=query,
                                  min_score=MIN_SCORE if args.min_score is None else args.min_score,
                                  budget=args.context_tokens, **filters)
+                    if info:
+                        result["rewrite"] = info
                     print(json.dumps(result, ensure_ascii=False, indent=2))
                     return 0
                 elif args.command == "hybrid-search":
                     from .hybrid import search
                     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                        hits = search(db, index, args.query, args.limit, args.candidates, args.rrf_k, **filters)
+                        hits = search(db, index, query, args.limit, args.candidates, args.rrf_k, **filters)
                 else:
-                    hits = index.search(args.query, args.limit, **filters)
+                    hits = index.search(query, args.limit, **filters)
                 for hit in hits:
+                    if info:
+                        hit["rewrite"] = info
                     print(json.dumps(hit, ensure_ascii=False))
     return 0
