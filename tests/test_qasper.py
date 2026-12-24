@@ -99,3 +99,24 @@ class ReviewTests(unittest.TestCase):
         counts = tally(cases, {"a": "correct", "b": "miss"})
         self.assertEqual(counts["correct"]["mean"], .5)
         self.assertEqual(counts["supported"]["mean"], 1)
+
+    def test_citation_must_come_from_top_five(self):
+        hits = [dict(chunk_id=i, text="Evidence sentence.") for i in range(6)]
+        answer = dict(abstained=False, citations=[dict(chunk_id=5, quote="Evidence sentence.")])
+        with self.assertRaises(ValueError):
+            evaluation.verify_citations(answer, hits)
+        answer["citations"][0]["chunk_id"] = 3
+        evaluation.verify_citations(answer, hits)
+        answer["citations"][0]["quote"] = "Invented"
+        with self.assertRaises(ValueError):
+            evaluation.verify_citations(answer, hits)
+
+    def test_recompute_cached_scores_before_reporting(self):
+        case = dict(negative=False, gold={"evidence"})
+        mapping = {"first": {"evidence"}}
+        row = dict(hits=[{"chunk_id": "first"}], negative=False, passages=1)
+        row.update(evaluation.retrieval(row["hits"], case["gold"], mapping))
+        evaluation.verify_ranking(row, case, mapping)
+        row["recall5"] = 0
+        with self.assertRaises(ValueError):
+            evaluation.verify_ranking(row, case, mapping)

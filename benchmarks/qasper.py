@@ -205,7 +205,14 @@ def rank(root, split, name, device):
     from papermind.embeddings import Encoder
     from papermind.vectors import VectorIndex
 
-    encoder = Encoder(name, device)
+    # The large multilingual encoder exceeds the practical memory budget
+    # of an 8 GB Mac at full precision. Keep the same passages and weights.
+    half = name == "bge-m3" and device == "mps"
+    batch_size = 12 if half else 32
+    profile = "fp16-b12" if half else "default-b32"
+    encoder = Encoder(name, "cpu" if half else device)
+    if half:
+        encoder.model.half().to(device)
     papers = load(root, split)
     cases = select(papers, split)
     folder = root / "ranks-v1" / name / split
@@ -214,15 +221,16 @@ def rank(root, split, name, device):
         out = folder / (order(q["qid"]) + ".json")
         if out.exists():
             old = json.loads(out.read_text())
-            if old["revision"] == encoder.spec.revision and old["device"] == device:
+            if (old["revision"] == encoder.spec.revision and old["device"] == device
+                    and old.get("profile", "default-b32") == profile):
                 continue
         items, mapping = chunks(pid, papers[pid])
         with closing(QdrantClient(":memory:")) as client:
             index = VectorIndex(client, encoder, CONFIG.strategy)
             index.ensure(create=True)
             start = time.perf_counter()
-            for offset in range(0, len(items), 32):
-                batch = items[offset:offset+32]
+            for offset in range(0, len(items), batch_size):
+                batch = items[offset:offset+batch_size]
                 vectors = encoder.encode([item["text"] for item in batch])
                 points = [models.PointStruct(id=str(uuid.UUID(item["chunk_id"][:32])),
                                              payload=item, vector=v)
@@ -232,7 +240,7 @@ def rank(root, split, name, device):
             start = time.perf_counter()
             hits = index.search(q["question"], 10)
             elapsed = time.perf_counter() - start
-        row = dict(pid=pid, qid=q["qid"], device=device, revision=encoder.spec.revision,
+        row = dict(pid=pid, qid=q["qid"], device=device, profile=profile, revision=encoder.spec.revision,
                    annotations=q["annotations"], negative=q["negative"], passages=len(items),
                    index_s=indexed, search_s=elapsed, hits=hits)
         if not q["negative"]:
@@ -332,9 +340,32 @@ def latency(rows, field):
                 p95_ms=round(values[math.ceil(len(values)*.95)-1], 2))
 
 
+def verify_ranking(row, case, mapping):
+    """Reject stale passage sets and arithmetic errors before pooling results."""
+    ids = [hit["chunk_id"] for hit in row["hits"]]
+    if (row["passages"] != len(mapping) or row["negative"] != case["negative"]
+            or len(set(ids)) != len(ids) or not set(ids) <= mapping.keys()):
+        raise ValueError("Inconsistent ranking checkpoint")
+    if not case["negative"]:
+        scores = retrieval(row["hits"], case["gold"], mapping)
+        if any(not math.isclose(row[k], v) for k, v in scores.items()):
+            raise ValueError("Cached retrieval scores disagree with annotated paragraphs")
+
+
+def verify_citations(row, hits):
+    if row["abstained"] == bool(row["citations"]):
+        raise ValueError("Unexpected citation count for answer status")
+    for citation in row["citations"]:
+        if not any(citation["chunk_id"] == hit["chunk_id"] and
+                   normalize(citation["quote"]) in normalize(hit["text"]) for hit in hits[:5]):
+            raise ValueError("Citation missing from top-five retrieval results")
+
+
 def report(root, split, names, qa):
     from papermind.rag import REVISION
-    cases = select(load(root, split), split)
+    papers = load(root, split)
+    cases = select(papers, split)
+    mappings = {pid: chunks(pid, papers[pid])[1] for pid, _ in cases}
     info = dict(split=split, papers=len(cases), negative=sum(q["negative"] for _, q in cases),
                 unique_question_texts=len({q["question"] for _, q in cases}),
                 answerable=sum(not q["negative"] for _, q in cases),
@@ -344,6 +375,11 @@ def report(root, split, names, qa):
     baseline = None
     for name in names:
         rows = [ranked(root, split, name, pid, q) for pid, q in cases]
+        for row, (pid, question) in zip(rows, cases, strict=True):
+            verify_ranking(row, question, mappings[pid])
+        profiles = {r.get("profile", "sqlite" if name == "bm25" else "default-b32") for r in rows}
+        if len(profiles) != 1:
+            raise ValueError("Cannot combine different inference profiles")
         if len({row["device"] for row in rows}) != 1:
             raise ValueError("Cannot combine different devices in a timing report")
         count = sum(r["passages"] for r in rows)
@@ -357,7 +393,7 @@ def report(root, split, names, qa):
             info["reference_model"] = name
         else:
             metrics["paired_recall5_delta"] = estimate([x-y for x, y in zip(recall, baseline, strict=True)])
-        info["retrieval"][name] = dict(revision=rows[0]["revision"], device=rows[0]["device"],
+        info["retrieval"][name] = dict(profile=profiles.pop(), revision=rows[0]["revision"], device=rows[0]["device"],
                                        **metrics, **latency(rows, "search_s"))
     if qa:
         rows = []
@@ -368,6 +404,7 @@ def report(root, split, names, qa):
             key = order(json.dumps([REVISION, row["device"], ranking["revision"], ranking["hits"]], sort_keys=True))
             if row["key"] != key or row["pid"] != pid or row["qid"] != q["qid"]:
                 raise ValueError(f"Stale answer {path}")
+            verify_citations(row, ranking["hits"])
             row["retrieval_status"] = ("negative" if q["negative"] else
                                        "evidence_hit" if ranking["recall5"] else "evidence_miss")
             row["pipeline_s"] = row["generation_s"] + ranking["search_s"]
