@@ -76,6 +76,17 @@ class LocalGenerator:
     def count(self, prompt):
         return len(self.tokenizer.encode(prompt, add_special_tokens=False))
 
+    def stream(self, prompt, emit):
+        from transformers import TextStreamer
+
+        class Draft(TextStreamer):
+            def on_finalized_text(self, text, stream_end=False):
+                if text:
+                    emit(text)
+
+        return self.generate(prompt, streamer=Draft(self.tokenizer, skip_prompt=True,
+                                                   skip_special_tokens=True))
+
     def generate(self, prompt, *, streamer=None):
         import torch
         inputs = self.tokenizer(prompt, add_special_tokens=False, return_tensors="pt").to(self.model.device)
@@ -180,7 +191,7 @@ def ask_reranked(db, index, generator, question, encoder, *, limit=5, threshold=
 
 
 def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None,
-                     per_paper=2, expand=False, collection=None, encoder=None):
+                     per_paper=2, expand=False, collection=None, encoder=None, emit=None):
     """Use the exact same ranked evidence for browser display and grounded QA."""
     from .rerank import select
 
@@ -195,7 +206,8 @@ def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None
     if context:
         prompt = render(context)
         tokens = generator.count(prompt)
-        result = validate(generator.generate(prompt), context)
+        raw = generator.stream(prompt, emit) if emit else generator.generate(prompt)
+        result = validate(raw, context)
     else:
         eligible = any(threshold is None or h["score"] >= threshold for h in hits)
         result = abstain("context_budget" if eligible else "no_relevant_passages")
