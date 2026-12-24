@@ -56,7 +56,9 @@ function store(key, list) {
   }
 }
 const saved = load("saved");
-let historyList = load("history"),
+let historyList = load("history").map((item) =>
+    typeof item === "string" ? { question: item, paper_id: null } : item,
+  ),
   papers = [],
   view = "ask",
   mode = "ask",
@@ -256,6 +258,7 @@ function setMode(next) {
 function answerTitle(data) {
   if (data.reason === "select_paper") return "Choose a paper";
   if (data.method === "overview") return "Main idea · From the paper";
+  if (data.partial) return "Partial answer · Only the supported part is shown";
   if (data.extractive) return "From the paper";
   if (!data.abstained) return "Answer";
   if (data.reason === "ambiguous_quote") return "Multiple possible sources";
@@ -294,7 +297,12 @@ function showResult(data) {
     const answer = node("div", null, "answer");
     answer.append(node("h2", answerTitle(data)), node("p", answerText(data)));
     for (const c of data.citations) {
-      if (data.extractive && !hasPDF(c) && c !== data.citations[0]) continue;
+      if (
+        data.extractive &&
+        !hasPDF(c) &&
+        data.citations.find((x) => x.chunk_id === c.chunk_id) !== c
+      )
+        continue;
       const quote = node("blockquote", data.extractive ? "" : "“" + c.quote + "”");
       const a = node("a", c.title + " · " + c.section);
       a.href = "#source-" + c.chunk_id;
@@ -340,7 +348,11 @@ async function submit(event) {
   );
   try {
     const data = await runQuery(payload, $("result"));
-    historyList = [question, ...historyList.filter((q) => q !== question)].slice(0, 30);
+    const entry = { question, paper_id: payload.paper_id };
+    historyList = [
+      entry,
+      ...historyList.filter((q) => q.question !== question || q.paper_id !== entry.paper_id),
+    ].slice(0, 30);
     store("history", historyList);
     showResult(data);
   } catch (err) {
@@ -371,13 +383,17 @@ $("filter").oninput = renderCollection;
 $("settings").onclick = () => $("options").showModal();
 $("history").onclick = () => {
   $("queries").replaceChildren(
-    ...historyList.map((q) =>
-      button(q, () => {
+    ...historyList.map(({ question, paper_id }) => {
+      const paper = papers.find((p) => p.paper_id === paper_id);
+      const label = paper_id ? question + " · " + (paper?.title || "Paper unavailable") : question;
+      const entry = button(label, () => {
         $("past").close();
-        scope("");
-        fill(q);
-      }),
-    ),
+        scope(paper_id || "");
+        fill(question);
+      });
+      entry.disabled = Boolean(paper_id && !paper);
+      return entry;
+    }),
   );
   if (!historyList.length)
     $("queries").append(node("p", "Your recent questions will appear here."));
@@ -769,7 +785,12 @@ $("compareForm").onsubmit = async (e) => {
           node("p", answerText(data), "answer"),
         );
         for (const c of data.citations) {
-          if (data.extractive && !hasPDF(c) && c !== data.citations[0]) continue;
+          if (
+            data.extractive &&
+            !hasPDF(c) &&
+            data.citations.find((x) => x.chunk_id === c.chunk_id) !== c
+          )
+            continue;
           const quote = node("blockquote", data.extractive ? c.section : c.quote);
           if (hasPDF(c)) quote.append(button("View citation in PDF", () => readPDF(c)));
           panel.append(quote);

@@ -18,7 +18,7 @@ BACKGROUND = re.compile(r"related work|prior work|future work$|background|refere
 
 def words(text):
     tokens = rag.terms(unicodedata.normalize("NFKC", text)) - rag.FILLER - {
-        "explain", "tell", "me", "please", "use", "used", "using", "s", "give", "about",
+        "explain", "tell", "me", "please", "use", "uses", "used", "using", "s", "give", "about",
     }
     return {w[:-3] + "y" if w.endswith("ies") else w.removesuffix("s") if len(w) > 4 and not w.endswith("ss") else w
             for w in tokens}
@@ -62,6 +62,18 @@ def check(raw, context, question):
     answers, citations = [], []
     partial = False
     for claim in claims:
+        # A single contrast can summarize two separate sentences. Require
+        # evidence for both sides before using either as a comparison.
+        parts = re.split(r",\s+(?:while|whereas)\s+", claim, maxsplit=1, flags=re.I)
+        if len(parts) == 2 and len({hit["paper_id"] for hit in context}) == 1:
+            pair = [align(part, context, question) for part in parts]
+            if all(pair):
+                for side in pair:
+                    citation = side["citations"][0]
+                    if citation not in citations:
+                        citations.append(citation)
+                        answers.append(side["answer"])
+                continue
         result = rag.source_answer(claim, context, question)
         if result.get("reason") == "unverified_answer":
             result = align(claim, context, question) or result
@@ -86,17 +98,28 @@ def align(claim, context, question):
     if len(novel) < 3:
         return None
     numbers = set(rag.NUMBERS.findall(claim))
+    identifiers = set(re.findall(r"\b[A-Z]{2,}-[A-Z0-9]+\b", claim))
+    # A distinctive verbatim phrase can survive a long explanatory preamble.
+    sequence = re.findall(r"\w+", claim.casefold())
+    phrases = {tuple(sequence[i:i+4]) for i in range(len(sequence)-3)
+               if len(novel & words(" ".join(sequence[i:i+4]))) == 4}
     matches = {}
     for hit in context:
         for sentence in rag.sentences(hit["text"]):
             quote = rag.normalize(sentence)
             tokens = words(quote)
             shared = len(tokens & novel)
-            if shared < 3 or shared / len(novel) < .65:
+            if shared < 3:
                 continue
+            if shared / len(novel) < .65:
+                source = re.findall(r"\w+", quote.casefold())
+                if not any(tuple(source[i:i+4]) in phrases for i in range(len(source)-3)):
+                    continue
             if not tokens & topic and (shared < 6 or not words(hit["text"]) & topic):
                 continue
             if rag.terms(claim) & rag.NEGATIONS != rag.terms(quote) & rag.NEGATIONS:
+                continue
+            if identifiers and identifiers != set(re.findall(r"\b[A-Z]{2,}-[A-Z0-9]+\b", quote)):
                 continue
             if not numbers <= set(rag.NUMBERS.findall(quote)):
                 continue

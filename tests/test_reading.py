@@ -58,3 +58,20 @@ class ReadingTests(unittest.TestCase):
         hits = reading.candidates(None, None, "What data did they use?", scorer, "cedar")
         self.assertEqual(hits[0]["chunk_id"], "b")
         self.assertEqual(lexical.call_args.kwargs["paper_id"], "cedar")
+
+    def test_comparison_grounds_both_parts(self):
+        first = "The first variation only includes user profiles, denoted as TEST-U."
+        second = "The second variation only uses product information, denoted as TEST-P."
+        context = [passage("a", first + " " + second)]
+        result = reading.check("TEST-U uses only user profile information, while TEST-P uses "
+                               "only product information.", context, "How do TEST-U and TEST-P differ?")
+        self.assertEqual(result["answer"], first + " " + second)
+        self.assertEqual([c["quote"] for c in result["citations"]], [first, second])
+
+    def test_long_explanation_keeps_distinctive_phrase(self):
+        quote = "Zoning makes it possible to address other research questions about document structure."
+        draft = ("The authors believe this preprocessing step will make it easier to address "
+                 "other research questions related to zoning.")
+        result = reading.check(draft, [passage("x", quote)], "Why do zoning?")
+        self.assertEqual(result["answer"], quote)
+        self.assertTrue(reading.check(draft, [passage("x", quote)], "Which satellite?")["abstained"])
