@@ -8,11 +8,14 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+from . import vector_cli
 from .arxiv import Client, FetchError, query
 from .pipeline import collect, connect, download, permissions, records
 
 
 def run(args):
+    if args.command in vector_cli.COMMANDS:
+        return vector_cli.run(args)
     if args.command in ("chunk", "search", "passages"):
         from .passages import run as run_passages
         return run_passages(args)
@@ -76,6 +79,7 @@ def main():
     commands.add_parser("export").add_argument("--history", action="store_true")
     from .passages import configure
     configure(commands)
+    vector_cli.configure(commands)
     args = parser.parse_args()
     if args.command in ("sync", "download") and not args.contact:
         parser.error("Set PAPERMIND_CONTACT or pass --contact with an operator email")
