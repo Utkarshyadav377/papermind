@@ -88,3 +88,14 @@ class QasperTest(unittest.TestCase):
         self.assertEqual(interval["n"], 4)
         self.assertAlmostEqual(interval["ci95"][0], .51, places=2)
         self.assertEqual(evaluation.estimate([.2, .1, .7]), evaluation.estimate([.2, .1, .7]))
+
+class ReviewTests(unittest.TestCase):
+    def test_tally_rejects_incomplete_or_changed_outputs(self):
+        from benchmarks.qasper_review import tally
+        cases = [{"fingerprint": "a"}, {"fingerprint": "b"}]
+        for labels in [{"a": "miss"}, {"a": "correct", "old": "miss"}, {"a": "invalid", "b": "correct"}]:
+            with self.assertRaises(ValueError):
+                tally(cases, labels)
+        counts = tally(cases, {"a": "correct", "b": "miss"})
+        self.assertEqual(counts["correct"]["mean"], .5)
+        self.assertEqual(counts["supported"]["mean"], 1)

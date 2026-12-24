@@ -4,17 +4,20 @@ import hashlib
 import json
 import math
 import re
+import sqlite3
 import statistics
 import string
 import tarfile
 import time
 import urllib.request
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 from papermind.chunking import Config, passages
 from papermind.rag import normalize
 from papermind.embeddings import MODELS
+from papermind.passages import build, search
 
 ARCHIVES = {
     "dev": ("train-dev", "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a"),
@@ -171,8 +174,32 @@ def inspect(root):
         print(sum(counts), min(counts), max(counts), flush=True)
 
 
+def lexical(root, split):
+    """Use the Phase 3 BM25 implementation on the same per-paper passage IDs."""
+    papers = load(root, split)
+    folder = root / "ranks-v1" / "bm25" / split
+    folder.mkdir(parents=True, exist_ok=True)
+    for pid, q in select(papers, split):
+        doc, _ = prepare(papers[pid])
+        items, mapping = chunks(pid, papers[pid])
+        with closing(sqlite3.connect(":memory:")) as db:
+            start = time.perf_counter()
+            build(db, [(doc, items[0])], CONFIG)
+            indexed = time.perf_counter() - start
+            start = time.perf_counter()
+            hits = list(search(db, q["question"], 10))
+            elapsed = time.perf_counter() - start
+        row = dict(pid=pid, qid=q["qid"], device="cpu", revision=sqlite3.sqlite_version,
+                   annotations=q["annotations"], negative=q["negative"], passages=len(items),
+                   index_s=indexed, search_s=elapsed, hits=hits)
+        if not q["negative"]:
+            row.update(retrieval(hits, q["gold"], mapping))
+        write(folder / (order(q["qid"]) + ".json"), row)
+
+
 def rank(root, split, name, device):
-    from contextlib import closing
+    if name == "bm25":
+        return lexical(root, split)
     import uuid
     from qdrant_client import QdrantClient, models
     from papermind.embeddings import Encoder
@@ -253,7 +280,8 @@ def grade(result, case):
 def ranked(root, split, name, pid, case):
     path = root / "ranks-v1" / name / split / (order(case["qid"]) + ".json")
     row = json.loads(path.read_text())
-    if (row["pid"], row["qid"], row["revision"]) != (pid, case["qid"], MODELS[name].revision):
+    revision = sqlite3.sqlite_version if name == "bm25" else MODELS[name].revision
+    if (row["pid"], row["qid"], row["revision"]) != (pid, case["qid"], revision):
         raise ValueError(f"Inconsistent result {path}")
     return row
 
@@ -340,6 +368,8 @@ def report(root, split, names, qa):
             key = order(json.dumps([REVISION, row["device"], ranking["revision"], ranking["hits"]], sort_keys=True))
             if row["key"] != key or row["pid"] != pid or row["qid"] != q["qid"]:
                 raise ValueError(f"Stale answer {path}")
+            row["retrieval_status"] = ("negative" if q["negative"] else
+                                       "evidence_hit" if ranking["recall5"] else "evidence_miss")
             row["pipeline_s"] = row["generation_s"] + ranking["search_s"]
             if q["negative"]:
                 row["withheld_on_negative"] = row["abstained"]
@@ -352,6 +382,10 @@ def report(root, split, names, qa):
                   "false_abstention", "withheld_on_negative", "correct_abstention", "unsupported_answer")
         info["qa"] = dict(generator_revision=REVISION, device=rows[0]["device"],
                           answered=sum(not r["abstained"] for r in rows),
+                          outcomes_by_retrieval={
+                              group: dict(Counter(r["reason"] or "answer" for r in rows
+                                                  if r["retrieval_status"] == group))
+                              for group in ("negative", "evidence_hit", "evidence_miss")},
                           answers_on_positive=sum(not r["abstained"] for r in rows if "token_f1" in r),
                           reasons=dict(Counter(r["reason"] for r in rows if r["abstained"])),
                           **{k: estimate([r[k] for r in rows if k in r]) for k in fields},
@@ -364,7 +398,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["download", "inspect", "rank", "ask", "report"])
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--models", nargs="+", choices=MODELS, default=["bge-small"])
+    parser.add_argument("--models", nargs="+", choices=["bm25", *MODELS], default=["bge-small"])
     parser.add_argument("--device", choices=["mps", "cpu", "cuda"], default="cpu")
     parser.add_argument("--split", choices=list(QUOTAS) + ["both"], default="both")
     parser.add_argument("--with-qa", action="store_true")
