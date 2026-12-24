@@ -645,3 +645,75 @@ dialog .primary {
     padding-top: 86px;
   }
 }
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.bar select,
+#topic {
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+article .bar select {
+  font-size: 13px;
+}
+#topic {
+  width: 100%;
+}
+#progress,
+#excerpt,
+#pdfTitle,
+.pair {
+  overflow-wrap: anywhere;
+}
+#reader,
+#comparison {
+  width: min(1020px, 96vw);
+  max-height: 94vh;
+}
+#canvas {
+  overflow: auto;
+  max-height: 65vh;
+  background: #e3e7e1;
+}
+#pageImage {
+  display: block;
+  width: 100%;
+}
+#pageImage.large {
+  width: max(145%, 960px);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.pair > * {
+  min-width: 0;
+}
+#comparison article h3 {
+  display: none;
+}
+#comparison article .row {
+  flex-wrap: wrap;
+}
+@media (max-width: 650px) {
+  .pair {
+    grid-template-columns: 100%;
+    gap: 0;
+  }
+  #reader,
+  #comparison {
+    padding: 12px;
+  }
+  #collection h1 {
+    font-size: 40px;
+  }
+}

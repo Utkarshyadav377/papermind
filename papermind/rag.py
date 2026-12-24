@@ -59,12 +59,12 @@ class LocalGenerator:
             dtype="auto" if device == "cpu" else torch.float16)
         return model.to(device).eval()
 
-    def prompt(self, question, sources):
+    def prompt(self, question, sources, *, instructions=SYSTEM):
         excerpts = "\n\n".join(
             f"Excerpt {s['id']} ({s['title']}, {s['section']})\n{s['text']}" for s in sources)
         content = f"{excerpts}\n\nQuestion: {question}".replace("<|", "< |")
         messages = [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": instructions},
             {"role": "user", "content": "Excerpt 1\nThe sample had 40 images.\n\nQuestion: How many images?"},
             {"role": "assistant", "content": "The sample had 40 images."},
             {"role": "user", "content": "Excerpt 1\nThe sample had 40 images.\n\nQuestion: Which camera was used?"},
@@ -75,6 +75,17 @@ class LocalGenerator:
 
     def count(self, prompt):
         return len(self.tokenizer.encode(prompt, add_special_tokens=False))
+
+    def stream(self, prompt, emit):
+        from transformers import TextStreamer
+
+        class Draft(TextStreamer):
+            def on_finalized_text(self, text, stream_end=False):
+                if text:
+                    emit(text)
+
+        return self.generate(prompt, streamer=Draft(self.tokenizer, skip_prompt=True,
+                                                   skip_special_tokens=True))
 
     def generate(self, prompt, *, streamer=None):
         import torch
@@ -95,6 +106,43 @@ def normalize(text):
     return " ".join(text.split())
 
 
+NEGATIONS = {"not", "never", "no", "without", "cannot", "neither", "nor"}
+NUMBERS = re.compile(r"[-+−]?\d+(?:[.,]\d+)*(?:[Ee][+-]?\d+)?%?")
+FILLER = set("can could should would may might must because very also by from with this that "
+             "these those their they it its has have had will as we paper authors study".split())
+
+
+def source_answer(raw, context, question):
+    """Recover only the source sentence, never approve a rejected paraphrase."""
+    result = validate(raw, context)
+    if result.get("reason") != "unverified_answer":
+        return result
+
+    query = terms(question) - FILLER
+    draft = terms(raw)
+    # Question echoes provide no evidence for the proposed answer.
+    novel = draft - query - FILLER
+    numbers = set(NUMBERS.findall(raw))
+    candidates = set()
+    for hit in context:
+        for sentence in sentences(hit["text"]):
+            quote = normalize(sentence)
+            words = terms(quote)
+            shared = novel & words
+            if not query & words or len(shared) < 3 or len(shared) * 2 < len(novel):
+                continue
+            if draft & NEGATIONS != words & NEGATIONS or not numbers <= set(NUMBERS.findall(quote)):
+                continue
+            candidates.add(quote)
+
+    if len(candidates) == 1:
+        quote, = candidates
+        extracted = validate(quote, context)
+        if not extracted["abstained"] and extracted["citations"][0]["quote"] == quote:
+            return dict(extracted, answer=quote, extractive=True)
+    return result
+
+
 def validate(raw, context):
     """Resolve references against the supplied excerpts, never model-provided metadata."""
     if raw.strip().upper().rstrip(".") == "UNKNOWN":
@@ -111,8 +159,7 @@ def validate(raw, context):
             if len(quote) < 8:
                 continue
             literal = answer.casefold().rstrip(".") in quote.casefold()
-            negations = {"not", "never", "no", "without", "cannot"}
-            if negations & terms(answer) != negations & terms(quote):
+            if NEGATIONS & terms(answer) != NEGATIONS & terms(quote):
                 continue
             if terms(answer) <= terms(quote) and (literal or len(terms(answer)) >= 3):
                 matches.append((literal, number, item, quote))
@@ -131,8 +178,7 @@ def validate(raw, context):
             citation[key] = item[key]
     citations = [dict(citation, id=number, quote=quote)]
     # Reject invented numeric results, even if the model copied a real sentence.
-    numbers = r"[-+−]?\d+(?:[.,]\d+)*(?:[Ee][+-]?\d+)?%?"
-    if not set(re.findall(numbers, answer)) <= set(re.findall(numbers, quote)):
+    if not set(NUMBERS.findall(answer)) <= set(NUMBERS.findall(quote)):
         return abstain("unsupported_number")
     return dict(answer=answer.strip(), abstained=False, citations=citations)
 
@@ -180,14 +226,17 @@ def ask_reranked(db, index, generator, question, encoder, *, limit=5, threshold=
 
 
 def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None,
-                     per_paper=2, expand=False, collection=None, encoder=None):
+                     per_paper=2, expand=False, collection=None, encoder=None, emit=None, interactive=False):
     """Use the exact same ranked evidence for browser display and grounded QA."""
     from .rerank import select
+    from . import reading
 
     def render(items):
-        return generator.prompt(question, [
-            dict(id=i, title=h["title"], section=h["section"], text=h["text"])
-            for i, h in enumerate(items, 1)])
+        sources = [dict(id=i, title=h["title"], section=h["section"], text=h["text"])
+                   for i, h in enumerate(items, 1)]
+        if interactive:
+            return generator.prompt(question, sources, instructions=reading.INSTRUCTIONS)
+        return generator.prompt(question, sources)
 
     context = select(hits, limit, threshold=threshold, per_paper=per_paper, expand=expand,
                      fits=lambda items: generator.count(render(items)) <= budget)
@@ -195,7 +244,14 @@ def answer_from_hits(hits, generator, question, *, limit, budget, threshold=None
     if context:
         prompt = render(context)
         tokens = generator.count(prompt)
-        result = validate(generator.generate(prompt), context)
+        raw = generator.stream(prompt, emit) if emit else generator.generate(prompt)
+        check = reading.check if interactive else source_answer
+        result = check(raw, context, question)
+        if interactive and encoder and result.get("reason") == "unverified_answer":
+            recovered, extra = reading.recover(context, question, generator, encoder, budget)
+            tokens += extra
+            if recovered:
+                result = recovered
     else:
         eligible = any(threshold is None or h["score"] >= threshold for h in hits)
         result = abstain("context_budget" if eligible else "no_relevant_passages")

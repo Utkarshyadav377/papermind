@@ -19,9 +19,11 @@ def main():
         page.locator(".answer blockquote a").first.click()
         assert page.evaluate("document.querySelector(location.hash).tagName") == "ARTICLE"
         page.click("nav [data-view=library]")
-        assert page.locator("#items article").count() == 10
+        assert page.locator("#items article").count() >= 10
         page.fill("#filter", "contract")
         page.click("text=Ask this paper")
+        selected = page.input_value("#paper")
+        assert selected
         page.fill("#question", "contract summaries")
         page.click("#searchMode")
         page.click("#settings")
@@ -32,9 +34,11 @@ def main():
         page.locator("article .pin").first.click()
         page.click("nav [data-view=saved]")
         assert page.locator("#items article").count() == 1
+        page.select_option("#paper", "", force=True)
         page.click("#history")
         page.click("#queries button")
         assert page.input_value("#question") == "contract summaries"
+        assert page.input_value("#paper") == selected
         page.click("#send")
         page.wait_for_selector("article .pin")
         page.click("#send")

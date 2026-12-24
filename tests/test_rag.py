@@ -96,3 +96,22 @@ class RagTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ask(self.index, self.llm, "Which optimizer?", **kwargs)
         self.index.search.assert_not_called()
+
+
+class SourceAnswerTests(unittest.TestCase):
+    def test_return_source_not_unverified_draft(self):
+        from papermind.rag import source_answer
+        question = "Why is a small step costly?"
+        draft = "A small step can cause training to take a long time."
+        quote = "When the learning rate is too small, training takes a long time."
+        hits = [passage("1", quote)]
+        self.assertTrue(validate(draft, hits)["abstained"])
+        result = source_answer(draft, hits, question)
+        self.assertEqual(result["answer"], quote)
+        self.assertTrue(result["extractive"])
+        self.assertEqual(result["citations"][0]["quote"], quote)
+        for raw in ("UNKNOWN", draft + " 22%", draft.replace("can", "cannot")):
+            self.assertTrue(source_answer(raw, hits, question)["abstained"])
+        self.assertTrue(source_answer(draft, hits, "Which telescope?")["abstained"])
+        self.assertTrue(source_answer(draft, hits + [dict(hits[0], paper_id="other")],
+                                      question)["abstained"])
