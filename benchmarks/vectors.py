@@ -59,6 +59,15 @@ def evaluate(path, name, suites, args):
                     **{k: score(cases, lambda q: index.search(q, 3)) for k, cases in suites.items()})
 
 
+def query_suites():
+    sources, cases = corpus()
+    paraphrased = []
+    for query, pid, evidence in cases:
+        name, topic, _ = query.split()
+        paraphrased.append((PARAPHRASES[topic].format(name), pid, evidence))
+    return sources, dict(keyword=cases, paraphrased=paraphrased)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
@@ -66,17 +75,12 @@ def main():
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--size", type=int, default=200)
     args = parser.parse_args()
-    sources, cases = corpus()
-    paraphrased = []
-    for query, pid, evidence in cases:
-        name, topic, _ = query.split()
-        paraphrased.append((PARAPHRASES[topic].format(name), pid, evidence))
-    suites = dict(keyword=cases, paraphrased=paraphrased)
+    sources, suites = query_suites()
     cfg = Config(size=args.size)
     report = dict(workload="synthetic-vectors-v1", device=args.device, batch_size=args.batch_size,
                   platform=platform.system(), machine=platform.machine(), python=platform.python_version(),
                   dependencies={k: version(k) for k in ("torch", "qdrant-client", "sentence-transformers")},
-                  strategy=cfg.strategy, size=cfg.size, overlap=cfg.overlap, queries_per_suite=len(cases))
+                  strategy=cfg.strategy, size=cfg.size, overlap=cfg.overlap, queries_per_suite=len(suites["keyword"]))
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "passages.sqlite3"
         with closing(sqlite3.connect(path)) as db, db:
