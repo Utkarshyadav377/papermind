@@ -71,7 +71,8 @@ def measure(sources, cases, cfg):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--demo-dir", type=Path, help="Also save 350/50 indexes in a new demo directory")
+    parser.add_argument("--demo-dir", type=Path, help="Also save indexes in a new demo directory")
+    parser.add_argument("--demo-size", type=int, default=350, help="Demo only, overlap remains 50")
     args = parser.parse_args()
     sources, cases = corpus()
     if args.demo_dir:
@@ -81,7 +82,7 @@ def main():
         directory.mkdir(parents=True)
         for strategy in STRATEGIES:
             with closing(sqlite3.connect(directory / f"{strategy}.sqlite3")) as db, db:
-                build(db, sources, Config(strategy))
+                build(db, sources, Config(strategy, size=args.demo_size))
     tokenizer("cl100k_base")
     results = [measure(sources, cases, Config(strategy, size, overlap))
                for size, overlap in ((350, 50), (350, 0), (200, 50)) for strategy in STRATEGIES]

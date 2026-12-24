@@ -1,0 +1,233 @@
+{
+  "workload": "synthetic-rag-v1",
+  "counts": {
+    "documents": 8,
+    "passages": 128,
+    "parents": 0,
+    "tokens": 22410
+  },
+  "device": "mps",
+  "machine": "arm64",
+  "python": "3.14.2",
+  "encoder": "BAAI/bge-small-en-v1.5",
+  "encoder_revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+  "generator": "Qwen/Qwen2.5-1.5B-Instruct",
+  "generator_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "limit": 5,
+  "min_score": 0.45,
+  "size": 200,
+  "overlap": 50,
+  "answerable": 8,
+  "unanswerable": 4,
+  "context_matches": 8,
+  "prompt_matches": 8,
+  "answer_matches": 6,
+  "citation_matches": 6,
+  "supported_matches": 6,
+  "false_abstentions": 2,
+  "correct_abstentions": 4,
+  "validation_rejections": 2,
+  "median_seconds": 0.77,
+  "cases": [
+    {
+      "question": "Which optimizer was selected for Cedar?",
+      "expected": "Adam variant 1",
+      "expected_paper": "synthetic-0",
+      "answer": "I couldn't find enough verified evidence in the retrieved passages.",
+      "abstained": true,
+      "reason": "unverified_answer",
+      "context_count": 5,
+      "seconds": 1.175,
+      "evidence": [],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": false,
+      "citation_match": false
+    },
+    {
+      "question": "Which metric was selected for Birch?",
+      "expected": "recall variant 2",
+      "expected_paper": "synthetic-1",
+      "answer": "I couldn't find enough verified evidence in the retrieved passages.",
+      "abstained": true,
+      "reason": "unverified_answer",
+      "context_count": 5,
+      "seconds": 3.637,
+      "evidence": [],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": false,
+      "citation_match": false
+    },
+    {
+      "question": "Which encoder was selected for Aspen?",
+      "expected": "transformer variant 3",
+      "expected_paper": "synthetic-2",
+      "answer": "The encoder selected for Aspen was transformer variant 3.",
+      "abstained": false,
+      "reason": null,
+      "context_count": 5,
+      "seconds": 0.866,
+      "evidence": [
+        {
+          "paper_id": "synthetic-2",
+          "chunk_id": "5e7bd09ec568bd2cd5c2e1d0a5e47893c20a874ed07f8b8b4aa436ae31d8fcb6",
+          "quote": "The encoder selected for Aspen was transformer variant 3."
+        }
+      ],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": true,
+      "citation_match": true
+    },
+    {
+      "question": "Which failure was selected for Maple?",
+      "expected": "truncation variant 4",
+      "expected_paper": "synthetic-3",
+      "answer": "The failure selected for Maple was truncation variant 4.",
+      "abstained": false,
+      "reason": null,
+      "context_count": 5,
+      "seconds": 0.908,
+      "evidence": [
+        {
+          "paper_id": "synthetic-3",
+          "chunk_id": "826e8bb244a9a3cf4f673ba4a6d1d51a7fa6ecc8a432afc18969d5517d2a23d8",
+          "quote": "The failure selected for Maple was truncation variant 4."
+        }
+      ],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": true,
+      "citation_match": true
+    },
+    {
+      "question": "What optimizer did Willow select?",
+      "expected": "Adam variant 5",
+      "expected_paper": "synthetic-4",
+      "answer": "Willow selected Adam variant 5.",
+      "abstained": false,
+      "reason": null,
+      "context_count": 5,
+      "seconds": 0.75,
+      "evidence": [
+        {
+          "paper_id": "synthetic-4",
+          "chunk_id": "4a136ce993201a74f5c0e6ce48c0cb7dd10d9c58a8f135628a25f259c353dc6b",
+          "quote": "The optimizer selected for Willow was Adam variant 5."
+        }
+      ],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": true,
+      "citation_match": true
+    },
+    {
+      "question": "What evaluation metric did Elm select?",
+      "expected": "recall variant 6",
+      "expected_paper": "synthetic-5",
+      "answer": "Elm selected recall variant 6.",
+      "abstained": false,
+      "reason": null,
+      "context_count": 5,
+      "seconds": 0.773,
+      "evidence": [
+        {
+          "paper_id": "synthetic-5",
+          "chunk_id": "889737e7925b1e5f5fcf50fe8fa42341402b777303f4e0fa78441e5817570542",
+          "quote": "The metric selected for Elm was recall variant 6."
+        }
+      ],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": true,
+      "citation_match": true
+    },
+    {
+      "question": "What encoder did Pine select?",
+      "expected": "transformer variant 7",
+      "expected_paper": "synthetic-6",
+      "answer": "Pine selected transformer variant 7.",
+      "abstained": false,
+      "reason": null,
+      "context_count": 5,
+      "seconds": 0.766,
+      "evidence": [
+        {
+          "paper_id": "synthetic-6",
+          "chunk_id": "93832de9ba89838bf0b303377f517116f2c37291de64741a0e417c27ca88b6bb",
+          "quote": "The encoder selected for Pine was transformer variant 7."
+        }
+      ],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": true,
+      "citation_match": true
+    },
+    {
+      "question": "What was the failure selected for Oak?",
+      "expected": "truncation variant 8",
+      "expected_paper": "synthetic-7",
+      "answer": "The failure selected for Oak was truncation variant 8.",
+      "abstained": false,
+      "reason": null,
+      "context_count": 5,
+      "seconds": 0.866,
+      "evidence": [
+        {
+          "paper_id": "synthetic-7",
+          "chunk_id": "b49ee26d9cf22a076f83bde875c1ae8187c87dbc306fcb616b7752ff90b2dca8",
+          "quote": "The failure selected for Oak was truncation variant 8."
+        }
+      ],
+      "context_match": true,
+      "prompt_match": true,
+      "answer_match": true,
+      "citation_match": true
+    },
+    {
+      "question": "How much did Cedar cost to train in US dollars?",
+      "expected": null,
+      "expected_paper": null,
+      "answer": "I couldn't find enough verified evidence in the retrieved passages.",
+      "abstained": true,
+      "reason": "insufficient_evidence",
+      "context_count": 5,
+      "seconds": 0.56,
+      "evidence": []
+    },
+    {
+      "question": "What GPU model was used to train Willow?",
+      "expected": null,
+      "expected_paper": null,
+      "answer": "I couldn't find enough verified evidence in the retrieved passages.",
+      "abstained": true,
+      "reason": "insufficient_evidence",
+      "context_count": 5,
+      "seconds": 0.528,
+      "evidence": []
+    },
+    {
+      "question": "Who was the lead author of the Birch study?",
+      "expected": null,
+      "expected_paper": null,
+      "answer": "I couldn't find enough verified evidence in the retrieved passages.",
+      "abstained": true,
+      "reason": "insufficient_evidence",
+      "context_count": 5,
+      "seconds": 0.662,
+      "evidence": []
+    },
+    {
+      "question": "What was the exact learning rate used for Pine?",
+      "expected": null,
+      "expected_paper": null,
+      "answer": "I couldn't find enough verified evidence in the retrieved passages.",
+      "abstained": true,
+      "reason": "insufficient_evidence",
+      "context_count": 5,
+      "seconds": 0.524,
+      "evidence": []
+    }
+  ]
+}

@@ -104,3 +104,24 @@ Run `python -m benchmarks.hybrid` with the vector dependencies. The [raw report]
 | Hybrid | 32/32 | 1.0000 | 25/32 | 0.5156 | 7.21 |
 
 Fusion found two additional paraphrase answers within the top three compared with BGE-small. Its lower paraphrase MRR@3 indicates a tradeoff in early ranking. For keyword queries it ranked all expected answers first. These results come from repeated templates and a single local run. Keep hybrid search opt-in until independently labeled real-paper queries establish which ranking works best.
+
+## Cited question answering
+
+Install `requirements-rag.txt` and run `python -m benchmarks.rag --device mps` on Apple Silicon. Replace `mps` with `cpu` or `cuda` on other hardware. The [raw baseline](benchmarks/rag.json) includes all questions, expected facts, generated answers, supporting quotes, failure reasons, timings and model revisions.
+
+The run used eight generated papers, 128 section-aware passages (200 tokens, overlap target 50), BGE-small, local Qdrant and Qwen2.5-1.5B-Instruct. Each question retrieves five candidates at a minimum cosine similarity of 0.45. The generator uses a 4,096-token input budget. Question labels stay outside the prompt. The QA demo uses the same 200-token setting. The earlier 350-token demo abstained on the Aspen example even with a paper filter.
+
+| Check | Result |
+| --- | ---: |
+| Expected fact in a selected passage | 8/8 |
+| Expected fact retained in the focused prompt | 8/8 |
+| Expected answer and supporting quote from the target paper | 6/8 |
+| False abstentions on supported questions | 2/8 |
+| Correct abstentions on unsupported questions | 4/4 |
+| Median warm question-to-answer time | 0.77 s |
+
+The two misses were the Cedar optimizer and Birch metric questions. The generator output failed lexical verification even though the supporting facts reached the prompt. A retry requesting a verbatim sentence recovered neither case, so the baseline uses one pass.
+
+The evaluator checks for the expected phrase in the answer and in a cited quote from the expected paper. Unsupported cases earn credit only for insufficient evidence or no relevant hits. A rejected response does not count as a correct abstention. Timings cover embedding, retrieval, prompt assembly, generation and validation after warm-up. They exclude indexing and model loading.
+
+This is a development fixture with repeated templates. The same questions informed prompt changes. Phrase matching cannot verify logical entailment, and performance on these 12 questions does not estimate real-paper accuracy. Use independently labeled questions from unseen papers for the next evaluation.
