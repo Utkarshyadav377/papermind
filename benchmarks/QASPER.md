@@ -51,3 +51,22 @@ The assistant compared each non-abstained answer with its quoted sentence and th
 4. **Miss** if the cited text is consistent with the output but the output addresses a different issue or contradicts the requested information.
 
 A question labeled unanswerable cannot receive credit as correct. The audit distinguishes a copied but irrelevant fact from an invented claim. The supported fraction alone does not establish QA quality. Replicate with blinded human review before using qualitative rates as public quality claims.
+
+## Cross-encoder comparison
+
+Install the Phase 5 dependencies and run the following from the repository root. Skip the first two commands if the archives and Phase 6 top-30 rankings are present.
+
+```sh
+python -m benchmarks.qasper download
+python -m benchmarks.qasper_hybrid --device mps --output data/qasper/hybrid.json
+python -m benchmarks.qasper_rerank --device mps
+python -m benchmarks.rerank_report --device mps --output data/qasper/rerank.json
+```
+
+Choose the same device for scoring and reporting. Both commands accept `--models minilm bge-base bge-m3`. Scoring resumes from per-question files keyed by the model revision, device, question and ordered candidate IDs and text. Change the cache directory or version when changing the scoring implementation. Only aggregate metrics belong in Git.
+
+Each model reranks the same Phase 6 fused top 20 per question. The report verifies the candidate identities after whitespace deduplication and checks for finite, descending scores. Baseline and reranked metrics use the first five hits. Each positive question contributes the fraction of unique annotated paragraphs covered. MRR@5 uses the reciprocal rank of the first annotated hit or zero. Precision@5 keeps a denominator of five when filtering removes passages. The paired bootstrap resamples the per-question difference from hybrid retrieval.
+
+For each model we choose the highest raw score threshold preserving at least 95% of its unfiltered macro Recall@5 on answerable development queries. Each paragraph contributes only at its first match, weighted by the inverse number of gold paragraphs in that question. We freeze that threshold on test. The empty-result rate on the 55 unanswerable test questions measures how often filtering removes all candidates. It does not measure whether a generated answer would be correct. The retained recall target is a development choice and can change on new data.
+
+Latency covers passage deduplication, pair tokenization, batched inference and sorting after a warm-up pair. It excludes initial retrieval, model loading and generation. The source paper is known and the passages are section-aware. Paper diversity, parent expansion, prompt packing and generation are outside these ranking metrics.
