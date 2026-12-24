@@ -13,6 +13,9 @@ from .pipeline import collect, connect, download, permissions, records
 
 
 def run(args):
+    if args.command in ("chunk", "search", "passages"):
+        from .passages import run as run_passages
+        return run_passages(args)
     if args.command == "parse" and args.pdf:
         from .parsing import parse_pdf
         try:
@@ -71,6 +74,8 @@ def main():
     mode.add_argument("--force", action="store_true", help="Rebuild even unchanged documents")
     mode.add_argument("--pdf", type=Path, help="Parse one local PDF to stdout without database writes")
     commands.add_parser("export").add_argument("--history", action="store_true")
+    from .passages import configure
+    configure(commands)
     args = parser.parse_args()
     if args.command in ("sync", "download") and not args.contact:
         parser.error("Set PAPERMIND_CONTACT or pass --contact with an operator email")
