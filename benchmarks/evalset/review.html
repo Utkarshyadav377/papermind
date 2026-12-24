@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperMind · Evidence review</title>
+<style>
+body{font:16px/1.55 system-ui;background:#f5f5f0;color:#132e31;margin:2rem auto;padding:0 1rem;max-width:920px}
+header,nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header{justify-content:space-between}
+article{padding:1.2rem 1.6rem;background:white;border:1px solid #dde3df;margin:1rem 0;border-radius:12px}
+h1,h2{line-height:1.25}small,a{color:#116558}button,input,textarea,select{font:inherit;border:1px solid #98b2aa;padding:.48rem .75rem;border-radius:6px;background:white}
+button{cursor:pointer}button:hover{background:#e4ede9}#yes{background:#125c50;color:white}
+textarea{display:block;width:95%;margin:.5rem 0 1rem}#state{font-weight:600}p{overflow-wrap:anywhere}
+</style>
+<header><h1>PaperMind · Evidence review</h1><strong id="count"></strong></header>
+<p>Check the question, category, reference answer, arithmetic and each cited passage. For missing or ambiguous evidence, confirm that abstention is warranted. Open the linked paper for context. Export your decisions before closing this page.</p>
+<nav><label>Reviewer <input id="name" autocomplete="off"></label><button id="save">Export decisions</button>
+<label>Resume <input id="load" type="file" accept=".json"></label></nav>
+<article>
+<nav><button id="prev">← Previous</button><select aria-label="Question" id="pick"></select><button id="next">Next →</button><span id="state"></span></nav>
+<h2 id="question"></h2><strong>Reference answer</strong><p id="answer"></p>
+<section id="evidence"></section>
+<label>Review notes<textarea rows="2" id="notes"></textarea></label>
+<nav><button id="yes">Approve this record</button><button id="no">Needs revision</button></nav>
+</article>
+<script>
+const rows=__CASES__, $=id=>document.getElementById(id)
+const decisions=new Map()
+let i=0
+function add(tag,text){
+ const el=document.createElement(tag)
+ el.textContent=text
+ $('evidence').append(el)
+ return el
+}
+function show(n){
+ i=Math.max(0, Math.min(rows.length-1,n))
+ const row=rows[i], old=decisions.get(row.id)
+ $('count').textContent=decisions.size+' of '+rows.length+' reviewed'
+ $('pick').selectedIndex=i
+ $('state').textContent=old?.decision||'Pending'
+ $('question').textContent=row.question
+ $('answer').textContent=row.reference_answer
+ $('notes').value=old?.notes||''
+ $('evidence').replaceChildren()
+ for(const id of row.paper_ids){
+  const link=add('a','arXiv '+id+' ↗ ')
+  link.href='https://arxiv.org/abs/'+id
+  link.target='_blank'
+  link.rel='noreferrer'
+ }
+ for(const p of row.supporting_passages){
+  add('h3',p.title)
+  add('small',p.id+' · '+p.section)
+  add('p',p.text)
+ }
+ if(!row.supporting_passages.length)add('p','No supporting citation expected. Check the source and the scope of the question.')
+}
+function record(decision){
+ const reviewer=$('name').value.trim(), notes=$('notes').value.trim()
+ if(!reviewer||(!notes&&decision==='revise'))return alert('Add your name and give a reason for any revision.')
+ const {id,fingerprint}=rows[i]
+ decisions.set(id,{id,fingerprint,decision,reviewer,notes})
+ show(i+1)
+ window.scrollTo(0,0)
+}
+rows.forEach(r=>$('pick').add(new Option(r.id+' · '+r.category)))
+$('pick').onchange=e=>show(e.target.selectedIndex)
+$('prev').onclick=()=>show(i-1)
+$('next').onclick=()=>show(i+1)
+$('yes').onclick=()=>record('approved')
+$('no').onclick=()=>record('revise')
+$('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify([...decisions.values()],null,2)],{type:'application/json'}))
+ a.download='reviews.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('load').onchange=async e=>{
+ try{
+  const imported=JSON.parse(await e.target.files[0].text())
+  if(!imported.every(d=>rows.some(r=>r.id===d.id&&r.fingerprint===d.fingerprint)&&['approved','revise'].includes(d.decision)))throw Error()
+  if(decisions.size && !confirm('Replace the current worksheet with this export?'))return
+  decisions.clear()
+  imported.forEach(d=>decisions.set(d.id,d))
+  show(rows.findIndex(r=>!decisions.has(r.id)))
+ }catch{alert('Check that the file is a decision export for this dataset.')}
+}
+show(0)
+</script>

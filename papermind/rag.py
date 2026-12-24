@@ -76,13 +76,13 @@ class LocalGenerator:
     def count(self, prompt):
         return len(self.tokenizer.encode(prompt, add_special_tokens=False))
 
-    def generate(self, prompt):
+    def generate(self, prompt, *, streamer=None):
         import torch
         inputs = self.tokenizer(prompt, add_special_tokens=False, return_tensors="pt").to(self.model.device)
         start = inputs["input_ids"].shape[1]
         with torch.inference_mode():
             output = self.model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS,
-                                         do_sample=False, pad_token_id=self.tokenizer.eos_token_id)
+                                         do_sample=False, streamer=streamer, pad_token_id=self.tokenizer.eos_token_id)
         return self.tokenizer.decode(output[0, start:], skip_special_tokens=True).strip()
 
 

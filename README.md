@@ -6,6 +6,12 @@ See [Benchmarks and collection metrics](BENCHMARKS.md) for reproducible measurem
 
 The [real-paper benchmark](benchmarks/QASPER.md) evaluates retrieval and answer generation on 500 QASPER papers with separate development and test samples. [Results and limitations](BENCHMARKS.md#real-paper-evaluation) include false abstentions, citation checks and confidence intervals.
 
+## Six-way RAG evaluation
+
+[Compare six retrieval pipelines](BENCHMARKS.md#six-way-rag-evaluation) on 100 held-out questions spanning ten papers. The [200-question evaluation set](benchmarks/evalset/README.md) includes an offline review worksheet and a second, paper-disjoint development split. Independent human verification is pending.
+
+Adding paper titles during reranking raised Recall@5 from 74.12% to 82.94% in this run. The title-aware pipeline answered only 11 of 85 answerable questions. Use `--rerank-titles` with `rerank-search` or `ask --reranker minilm` to try title scoring. Existing defaults are unchanged.
+
 ## Setup
 
 Use Python 3.11+ on macOS or Linux and run from the project root. Ingestion alone uses the standard library. PDF parsing and its tests use PyMuPDF.

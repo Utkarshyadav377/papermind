@@ -1,5 +1,50 @@
 # PaperMind benchmarks and collection metrics
 
+## Six-way RAG evaluation
+
+**Which change improved evidence retrieval?** Adding paper titles to MiniLM scoring increased Recall@5 from 74.12% to 82.94%. The final variant found at least one reference paragraph for 77 of 85 answerable questions. **Which configuration returned the most correct answers?** Hybrid without reranking, with 8 of 85. The title-aware variant returned 5 correct answers. Improving evidence selection alone did not fix the answer verifier.
+
+We ran 600 warm local requests on Apple Silicon, six configurations on each of the same 100 held-out questions. Each searched 600 chunks from ten papers without a paper-ID hint. The [custom dataset](benchmarks/evalset/README.md) has 100 additional development questions on ten different papers. These are original AI-authored annotations awaiting human verification. The [published observations](benchmarks/evalset/observations.jsonl) and [full report](benchmarks/evalset/results.json) include the individual rankings, category breakdowns and model revisions.
+
+| Experiment | Recall@5 | MRR@5 | Faithfulness | Estimated P95 | External API cost/query |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BM25 only | 72.35% | 0.596 | 92.9% (13/14) | 2.52 s | $0 |
+| Vector search only | 61.18% | 0.481 | 87.1% (27/31) | 2.47 s | $0 |
+| Hybrid search | 73.53% | 0.566 | 95.0% (19/20) | 2.76 s | $0 |
+| Hybrid + reranking | 74.12% | 0.712 | 95.7% (22/23) | 2.79 s | $0 |
+| Hybrid + reranking + rewriting | 74.12% | 0.712 | 95.7% (22/23) | 2.63 s | $0 |
+| Final pipeline with title-aware reranking | 82.94% | 0.806 | 100% (19/19) | 2.58 s | $0 |
+
+Faithfulness counts supported claims among returned answers. A single AI reviewer assessed all 38 distinct answer and citation combinations. The final pipeline produced just 13 answers, including two responses to ambiguous questions. Its 19 supported claims provide limited evidence about general reliability. Local API cost excludes hardware and electricity. Retrieval and generation ran in separate processes after memory pressure in two discarded pilots. Timings add the measured stages for each request. The single run cannot establish small speed differences.
+
+### Retrieval and answer quality
+
+| Method | Precision@5 | nDCG@5 | Hit@5 | Correct / 85 | Relevant / returned | Valid citations | Abstention accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 16.94% | 0.599 | 80.00% | 3 | 5/9 | 8/9 | 22% |
+| Vector | 14.35% | 0.492 | 69.41% | 6 | 12/19 | 17/19 | 30% |
+| Hybrid | 17.18% | 0.586 | 80.00% | 8 | 10/14 | 13/14 | 25% |
+| Reranked | 17.41% | 0.697 | 81.18% | 5 | 8/16 | 15/16 | 27% |
+| Rewritten | 17.41% | 0.697 | 81.18% | 5 | 8/16 | 15/16 | 27% |
+| Title-aware | 19.76% | 0.782 | 90.59% | 5 | 7/13 | 13/13 | 24% |
+
+The final pipeline withheld 74 of 85 answerable cases and 13 of 15 negative cases. Ten negative cases elicited an explicit UNKNOWN. Three were withheld by validation. The title-aware run achieved 100% retrieval recall on the ten arithmetic questions but answered none correctly. No comparison question received an answer. The generator requests a single sentence supported by a single quote, which limits multi-source synthesis and calculation. Only one test query changed under the rewrite rules. See the [noisy-query experiment](#query-rewriting) for a separate stress test.
+
+Claim-level citation completeness equaled faithfulness in this audit, since all supported claims also had a supporting citation. Unsupported claim rates in table order were 7.1%, 12.9%, 5.0%, 4.3%, 4.3% and 0%. Treat these as descriptive results on a small sample. Questions share papers, the references are not exhaustive, and many negative controls ask for obviously absent details.
+
+### System measurements
+
+| Method | Mean | P50 | P99 | Median TTFT | Tokens/query | Estimated serial RPS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 1.70 s | 1.67 s | 3.98 s | 811 ms | 789 | 0.587 |
+| Vector | 1.70 s | 1.70 s | 3.07 s | 804 ms | 802 | 0.590 |
+| Hybrid | 1.77 s | 1.67 s | 4.37 s | 824 ms | 803 | 0.565 |
+| Reranked | 1.82 s | 1.75 s | 3.30 s | 894 ms | 821 | 0.551 |
+| Rewritten | 1.80 s | 1.75 s | 3.30 s | 896 ms | 821 | 0.555 |
+| Title-aware | 1.85 s | 1.80 s | 3.47 s | 907 ms | 822 | 0.541 |
+
+No request errors occurred in the completed run. The response cache was disabled, yielding zero hits. TTFT measures the first internal token before verification. Building the SQLite snapshot from parsed text took 0.157 s. Encoding and indexing 600 chunks took 6.88 s (87.17 chunks/s). The separate [ingestion benchmark](#local-baseline) measured approximately 60,137 synthetic Atom records/s excluding network and downloads. See [reproduction instructions and metric definitions](benchmarks/evalset/README.md).
+
 ## Real-paper evaluation
 
 The [QASPER protocol](benchmarks/QASPER.md) uses 500 question–paper pairs across 500 real NLP papers and 24,140 section-aware passages. We evaluated a single question per paper from [Dasigi et al.](https://aclanthology.org/2021.naacl-main.365/), with the paper known at query time. There are 200 development papers and 300 separate test papers. All 300 test questions have at least two annotations. Answerability must agree, but the annotators can give different reference answers.

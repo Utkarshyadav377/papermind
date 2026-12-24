@@ -30,6 +30,7 @@ def configure(commands):
                              default="minilm" if command is ranked else None)
         command.add_argument("--per-paper", type=int, default=2, help="Soft limit before backfilling")
         command.add_argument("--expand-parents", action="store_true")
+        command.add_argument("--rerank-titles", action="store_true", help="Include paper titles during scoring")
         cutoff = command.add_mutually_exclusive_group()
         cutoff.add_argument("--min-logit", type=float, help="Minimum cross-encoder score")
         cutoff.add_argument("--calibration", type=Path, help="Read the model cutoff from a reranking report")
@@ -63,13 +64,15 @@ def run(args):
         raise ValueError("Set PAPERMIND_NAMESPACE to identify the remote collection owner and corpus")
     model = getattr(args, "reranker", None)
     if getattr(args, "calibration", None):
+        if args.rerank_titles:
+            raise ValueError("Passage-only calibration does not apply to title-aware scoring")
         if not model:
             raise ValueError("Specify --reranker for --calibration")
         args.min_logit = rerank.calibrated_threshold(args.calibration, model)
     if args.command == "ask":
         if model and args.min_score is not None:
             raise ValueError("Use --min-logit instead of --min-score with a reranker")
-        if not model and (args.min_logit is not None or args.expand_parents or args.per_paper != 2):
+        if not model and (args.min_logit is not None or args.expand_parents or args.rerank_titles or args.per_paper != 2):
             raise ValueError("Specify --reranker for reranking options")
     generator = LocalGenerator(args.device) if args.command == "ask" else None
     if hasattr(args, "query"):
@@ -94,6 +97,8 @@ def run(args):
                 filters = dict(paper_id=args.paper_id, year=args.year, section=args.section, version=args.version)
                 if model:
                     encoder = rerank.CrossEncoder(model, args.device)
+                    if args.rerank_titles:
+                        filters["rerank_titles"] = True
                     options = dict(limit=args.limit, threshold=args.min_logit,
                                    per_paper=args.per_paper, expand=args.expand_parents)
                     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:

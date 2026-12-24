@@ -1,0 +1,306 @@
+{
+  "0145e0df882f2963ef38399ec4005188dc014e4b3e49a4d2fd69c691a2c09b2e": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "140ce42a572972e6288f38e58bd976f9bbd7adc6c8b566a3194e0b09532a4c6b": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "2184446b95f66a0570dc0b8cfcec90115fba07da856623afbe920e828488cf96": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "29cc4c59fa1ba0142dcc47ca8ca1b55be2bb3b7600d746dac19f2dcb5cf2044c": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "31d6ade6b49ee962a47630f7fc1551fa21912715416704236b5821459a88fedf": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "3fae9f54fdfbca2f11781ca309e867b0d908bf6a5c3508c67ed9462cff015542": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "41d97974d6d905d78b1fc45a8d8a9c6fd9fa806e337f027eee93f279cb37d5db": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "49ffe60a75d4e01f1f4dcaa12c13011df1bce8c05c4001d06f7f1a116da8baf9": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "4b3bf58b7e915a0369f3740be919705b1d4a43fc6e5a632dade7b4eb7e385dbf": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "525ce67e99954a6b5ae025f882d5629de369bff3815256bfed0ecee009c99f09": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "5779e69e4860a0da479b847774cc33f98010cbdf6cf84f76a3adf46d2bc31edf": {
+    "cited_claims": 0,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 0,
+    "valid_citations": 0
+  },
+  "5d7551d79ac165848523ede594a29c72ff0076584574b3e7f178f668029a1675": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "61d4f2e3888fa4d977b3dfd47917f81b32fb92abe20abf7eebc46d4555058dc7": {
+    "cited_claims": 3,
+    "claims": 3,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 3,
+    "valid_citations": 1
+  },
+  "66f8153e3113363ebf9dad0dbaef9e618361e4a49c20d4c50a712f5c8f21d817": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "7f01bd263fcb4b35ec0f0244b294842ab41ae2c9d17022ba6865a9c4be3275b6": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "8221e81e5d8dba2328781577b80279c7205fec47339cc4c043711c5028747907": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "8470394ff4c387b99acd27801cca8bc4cde2971e451e27715e89957a94f0d955": {
+    "cited_claims": 0,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 0,
+    "valid_citations": 0
+  },
+  "914e2d1b92e9914a736e1d6dd7c7b059975a80408dd7dfcb36e411e931828e0f": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "91825abe998fb87d0ad5179949c3bd5372690fabe3b8cddb5ba0ea57c5518084": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "9cd9b0f49c73c2958e98072357be65cf3244df85c71e94726541160f289292fa": {
+    "cited_claims": 3,
+    "claims": 3,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 3,
+    "valid_citations": 1
+  },
+  "9e86cdceb9ab635e1e16f299beb2714298fd77a524383ae406d764c49c4317e8": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "9ff44cb7ed1bbe3de109a160b423a268077db3b3b7a899df59b83eb839a9ddf5": {
+    "cited_claims": 0,
+    "claims": 3,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 0,
+    "valid_citations": 0
+  },
+  "a6a0b9d9d46147c4476d663771f8699a3c2140319fce4690c03e0e88e592de9a": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "a72749fec332a3bb6bbe5dd994193b145f1a6e548f7a2ad72b9c36d50c962826": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "aaee7aea4fa6775ad9f7c635e3e4781ff5bfa306065a5b3715a1c20986e80f18": {
+    "cited_claims": 3,
+    "claims": 3,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 3,
+    "valid_citations": 1
+  },
+  "ab11a79ae985f4382f38c9bd99de7d522df8bd4710d153098dfcc0a21382e716": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "ad5bf5d5c0d61b7405742dadac568d29b9cc058bcaa3b4e2e3da2c411e3ce03f": {
+    "cited_claims": 0,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 0,
+    "valid_citations": 0
+  },
+  "b8298ba2ba3085e984c3936beaf21a00449ae811131b80fdbdaee3edaaa527f0": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "bdeba440556795ef518bceeba8cfdfd52f28f4feeab51db9d8cf0e75bb20661d": {
+    "cited_claims": 3,
+    "claims": 3,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 3,
+    "valid_citations": 1
+  },
+  "c22539f1d945dfccccbe32cb1c96bd6da1ebdf993b3c9d4c613a071362fa87f2": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "c8fd83b387c6ea5f6eaab99dc10c2c96be177f532a1a8f8b1867143ffd680315": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "ce668b00f25af234e8cefb3614d8642c9af729793e097ce1e4ef4bde21f940ca": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "d1727fbecf571de998013820a84d3435ee845ccecc1b3c413679716f01119593": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "e5253508db1533edd4fad3df6bb0611fcb0f311ee28d6b345361a8be1bdda0bb": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "e65925a79bc7b999e65a93166a8d97afb7f33f3eef5165dc736afd0484020a44": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "e7631636922d054e38b3660d682e208e8290cc98e5d43086d06b12f969718e01": {
+    "cited_claims": 2,
+    "claims": 2,
+    "correct": 0,
+    "relevant": 1,
+    "supported": 2,
+    "valid_citations": 1
+  },
+  "e93b3bd8cce191dd80edb5d05728d12cce148f88b06eab28e07b0b50718a73fc": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 0,
+    "relevant": 0,
+    "supported": 1,
+    "valid_citations": 1
+  },
+  "f9d025c4d486bf35a04a6e4d1febdf53c00a87583ed36d5ff3523425b3b3e5bf": {
+    "cited_claims": 1,
+    "claims": 1,
+    "correct": 1,
+    "relevant": 1,
+    "supported": 1,
+    "valid_citations": 1
+  }
+}
