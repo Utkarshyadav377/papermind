@@ -182,3 +182,36 @@ The two misses were the Cedar optimizer and Birch metric questions. The generato
 The evaluator checks for the expected phrase in the answer and in a cited quote from the expected paper. Unsupported cases earn credit only for insufficient evidence or no relevant hits. A rejected response does not count as a correct abstention. Timings cover embedding, retrieval, prompt assembly, generation and validation after warm-up. They exclude indexing and model loading.
 
 This is a development fixture with repeated templates. The same questions informed prompt changes. Phrase matching cannot verify logical entailment, and performance on these 12 questions does not estimate real-paper accuracy. Use independently labeled questions from unseen papers for the next evaluation.
+
+## Cross-encoder reranking
+
+The [Phase 7 protocol](benchmarks/QASPER.md#cross-encoder-comparison) reuses the Phase 6 top 20 hybrid candidates from each known paper. Three pinned cross-encoders each scored 500 questions across the development and test splits. See the [aggregate report](benchmarks/rerank_results.json) for model revisions, development thresholds and confidence intervals.
+
+### Held-out evidence ranking
+
+The 245 answerable test cases contribute to quality metrics. Hit@5 counts questions with any annotated paragraph in the first five passages. Recall@5 averages the fraction of annotated paragraphs covered per question. Times cover the reranking step on all 300 test queries using Apple MPS, FP16 and batches of up to eight pairs.
+
+| Ranking without cutoff | Recall@5 | Hit@5 | Precision@5 | MRR@5 | Median | P95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hybrid | 59.72% | 79.18% | 27.02% | 0.560 | — | — |
+| MS MARCO MiniLM-L-6-v2 | 68.34% | 87.35% | 30.78% | 0.672 | 50.66 ms | 69.61 ms |
+| BGE reranker base | 56.28% | 77.55% | 25.14% | 0.520 | 287.50 ms | 366.21 ms |
+| BGE reranker v2 M3 | 68.11% | 87.35% | 30.04% | 0.671 | 971.74 ms | 1145.57 ms |
+
+MiniLM gained 8.62 percentage points of Recall@5 over hybrid (paired bootstrap 95% interval +4.79 to +12.82). BGE-M3 gained 8.39 points (+3.93 to +12.84). BGE-base lost 3.45 points (−8.17 to +1.33). Intervals are exploratory and unadjusted for multiple comparisons. MiniLM and BGE-M3 each retrieved some evidence on 214 of 245 questions, compared with 194 for hybrid. MiniLM is the default reranker because it offered similar observed coverage at much lower latency. Dense QA is still available as the default for plain `ask`.
+
+### Threshold tradeoff
+
+Each cutoff retained at least 95% of unfiltered macro Recall@5 on the 155 answerable development cases. These cutoffs reduce held-out recall and leave passages for most unanswerable questions. Filtering is optional. Check thresholds again for different domains, retrieval pools or model precision.
+
+| Reranker | Development logit cutoff | Test Recall@5 after filtering | Empty results on unanswerable test cases |
+| --- | ---: | ---: | ---: |
+| MiniLM | −8.1328125 | 63.84% | 9/55 |
+| BGE-base | −8.1171875 | 52.06% | 3/55 |
+| BGE-M3 | −5.921875 | 65.75% | 10/55 |
+
+The evaluation covers within-paper evidence selection before prompt packing. Cross-paper retrieval and final answer accuracy require separate measurements.
+
+### Resume wording
+
+> Benchmarked three cross-encoders on 500 QASPER papers and improved within-paper evidence Recall@5 from 59.72% to 68.34% over hybrid retrieval on 245 answerable held-out questions, with 51 ms median reranking latency on Apple Silicon.

@@ -250,3 +250,20 @@ SQLite treats underscore-separated identifiers such as `W_O` as adjacent tokens.
 Reciprocal rank fusion adds `1 / (k + rank)` for each list containing a passage, using one-based ranks and `--rrf-k 60` by default. The output contains one record per chunk ID. The fused score reflects rank agreement. The `retrieval` object exposes each contributing rank and raw score. Ties sort by chunk ID.
 
 The SQLite snapshot determines which chunks are eligible. Hybrid retrieval drops vector hits absent from that snapshot. A vector-only deletion still leaves the paper eligible through BM25. Refresh both stores after corpus changes and use matching namespaces. See the [hybrid comparison](BENCHMARKS.md#hybrid-retrieval).
+
+## Phase 7 · Rerank evidence before generation
+
+Use the same SQLite snapshot and Qdrant collection as hybrid search. The following commands use the Phase 5 demo and the dependencies in `requirements-rag.txt`. The first run downloads the selected reranker. Existing indexes need no changes.
+
+```sh
+python -m papermind --data data/qa-demo rerank-search "Which encoder was selected for Aspen?"
+python -m papermind --data data/qa-demo ask "Which encoder was selected for Aspen?" --reranker minilm --context-tokens 4096
+```
+
+The cross-encoder scores the question and each of up to 20 fused passages together. It processes eight pairs at a time, reserves space for the full question and truncates passage tails at 512 combined tokens for scoring. Generation receives whole excerpts. Repeated text with different whitespace is scored once, keeping the first fused source. Ties preserve hybrid order.
+
+- `rerank-search` defaults to `minilm`. Use `--reranker bge-base` or `--reranker bge-m3` for the larger models. The dense embedding model is still selected with `--model`. Plain `ask` keeps the Phase 5 dense baseline.
+- The new `score` is a raw relevance logit. Higher values rank first within a model. `hybrid_rank`, `hybrid_score` and the original retrieval details remain available in search results. Use `--min-logit` for a manual cutoff or `--calibration benchmarks/rerank_results.json` to load the matching model revision’s development cutoff. Filtering is off by default. See the [calibration results](BENCHMARKS.md#cross-encoder-reranking) before choosing one. The cosine flag `--min-score` applies only to dense QA.
+- `--limit 5` sets the final passage count (1–20). By default, the first pass takes up to two passages per paper. Remaining slots are filled in score order. Adjust with `--per-paper` or set it to the limit to preserve score order.
+- For a parent-child index, pass `--strategy parent-child --expand-parents`. Selection scores the child, includes its parent only once and records the matched `child_id` alongside the parent's source locations. If the parent exceeds the QA budget, selection tries the child.
+- Reranked QA counts the complete prompt using the Qwen tokenizer. It skips oversized passages and tries lower-ranked ones until the limit or candidate pool is exhausted. If none fit or pass the cutoff, QA abstains without generation. `prompt_tokens` excludes up to 160 additional generated tokens.
