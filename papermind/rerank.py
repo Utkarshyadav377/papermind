@@ -79,9 +79,20 @@ def rerank(query, hits, encoder):
     return sorted(unique, key=lambda hit: -hit["score"])
 
 
-def candidates(db, index, question, encoder, **filters):
+def rerank_with_titles(query, hits, encoder):
+    """Use paper titles for scoring while preserving the text used for citations."""
+    texts = {h["chunk_id"]: h["text"] for h in hits}
+    pairs = [dict(h, text=h["title"] + "\n" + h["text"]) for h in hits]
+    ranked = rerank(query, pairs, encoder)
+    for hit in ranked:
+        hit["text"] = texts[hit["chunk_id"]]
+    return ranked
+
+
+def candidates(db, index, question, encoder, *, rerank_titles=False, **filters):
     hits = hybrid.search(db, index, question, **filters)
-    return rerank(question, hits, encoder)
+    scorer = rerank_with_titles if rerank_titles else rerank
+    return scorer(question, hits, encoder)
 
 
 def select(hits, limit=5, *, threshold=None, per_paper=2, expand=False, fits=None):
