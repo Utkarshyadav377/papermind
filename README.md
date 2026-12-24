@@ -27,7 +27,28 @@ PAPERMIND_DATA=data/workspace python -m uvicorn papermind.web:app --host 127.0.0
 
 Visit [PaperMind](http://127.0.0.1:8000) or the [interactive API](http://127.0.0.1:8000/docs). Allow time for the first model-backed question. For an existing library, point `PAPERMIND_DATA` at its data directory (default `data`). The service reads the local section-aware SQLite snapshot and matching local BGE-small Qdrant collection. Leave `PAPERMIND_QDRANT_URL` unset when indexing for this demo. With only SQLite, use keyword search. Set `PAPERMIND_DEVICE` to `cpu`, `mps` or `cuda` to override automatic device choice.
 
+### Working with your own papers
+
+Start with an empty data directory for a personal library. Keep the evaluation demo separate so that adding papers does not change its results.
+
+```sh
+PAPERMIND_DATA=data/personal python -m uvicorn papermind.web:app --host 127.0.0.1 --port 8000
+```
+
+* In **Library → Upload PDF**, select an unlocked, text-based PDF you have permission to process. The limit is 25 MiB and 200 pages. Files with extraction warnings require review outside the UI. Only use trusted documents. Parsing runs locally in the web process.
+* Uploaded PDFs and structured documents persist under the selected data directory. Identical uploads are rejected by content hash. Each import updates the section-aware keyword index, syncs an existing local BGE-small collection and clears cached answers. A new library starts with keyword retrieval. To enable hybrid retrieval, stop the service, run `python -m papermind --data data/personal embed` and restart.
+* Use **New collection** and each paper’s **Collections** menu to organize reading lists. Uploads join the selected collection. Rename or delete a list without deleting its papers. Lists persist in this browser on this origin.
+* Use **Read PDF** to navigate and zoom. **View citation in PDF** opens the supporting page and highlights the quote or, if text matching fails, the contributing passage blocks. Page images leave the original file unchanged. Text-only demo papers have no local PDF.
+* **Ask** shows an unverified draft as the model generates it. Only the final checked answer or abstention enters the cache. Cache hits and queries without evidence can finish without a draft.
+* **Compare papers** runs one question independently against two selected papers. Each column shows its own answer, evidence and citations. Choose a collection with two or more papers, or select **All papers**.
+* **BibTeX** downloads one entry per paper. Verify the metadata before publishing. Local PDF authors may be incomplete and unknown fields such as publication year are omitted.
+
 ### API and caching
+
+- `POST /api/upload?name=paper.pdf` accepts a raw `application/pdf` body. Returns indexed metadata on success.
+- `GET /api/page?paper_id=…&number=1` renders a PNG with optional `chunk_id` and zero-based `sentence` for highlighting. Page numbers start at one.
+- `GET /api/bibtex?paper_id=…` downloads a citation.
+- `POST /api/stream` accepts the query payload below and emits newline-delimited JSON with optional `draft` fragments followed by a `result` or `error`.
 
 - `GET /api/status` returns index availability, library counts and cache hits and misses.
 - `GET /api/papers` lists paper metadata and passage counts.
@@ -38,9 +59,9 @@ curl http://127.0.0.1:8000/api/query -H 'Content-Type: application/json' \
   -d '{"question":"Why is launching a slot tagger for a new assistant domain expensive?","mode":"ask","method":"reranked"}'
 ```
 
-Use **one worker on localhost**. This is a single-user application with no authentication. A shared library lock prevents concurrent CLI updates. Stop the service before changing the indexes, sync both stores and restart. The app keeps a process-local LRU of 128 successful responses, including abstentions, with a ten-minute expiration. The key includes the question and all retrieval options. A restart clears the cache. Local inference is serialized to limit model memory and duplicate concurrent work. Requests that wait more than 30 seconds for the worker return HTTP 503. The last 30 questions and bookmarked excerpts persist in browser local storage on this origin. Clear history or remove bookmarks before sharing a browser.
+Use **one worker on localhost**. This is a single-user application with no authentication. A shared library lock prevents concurrent CLI updates. Stop the service before changing the indexes from the CLI, sync both stores and restart. The app keeps a process-local LRU of 128 successful responses, including abstentions, with a ten-minute expiration. The key includes the question and all retrieval options. A restart clears the cache. Local inference is serialized to limit model memory and duplicate concurrent work. Requests that wait more than 30 seconds for the worker return HTTP 503. The last 30 questions and bookmarked excerpts persist in browser local storage on this origin. Clear history or remove bookmarks before sharing a browser.
 
-See the [cache benchmark](BENCHMARKS.md#local-web-cache). For the optional browser test with Google Chrome installed, run `python -m pip install playwright` and `python -m benchmarks.browser_smoke` against the demo.
+See the [cache benchmark](BENCHMARKS.md#local-web-cache). For the optional browser test with Google Chrome installed, run `python -m pip install playwright` and `python -m benchmarks.browser_smoke` against the demo. Run `python -m benchmarks.library_smoke` for a separate Chrome test using two generated PDFs, a disposable library and the local answer model.
 
 ## Six-way RAG evaluation
 

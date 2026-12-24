@@ -83,6 +83,22 @@
       </section>
       <section id="collection" hidden>
         <h1></h1>
+        <div id="libraryTools">
+          <div class="bar">
+            <button class="primary" id="upload">Upload PDF</button>
+            <input type="file" id="file" accept=".pdf,application/pdf" hidden />
+            <button id="compare">Compare papers</button>
+          </div>
+          <small
+            >Only upload PDFs you have permission to process. Up to 25 MiB and 200 pages.</small
+          >
+          <p role="status" id="progress"></p>
+          <div class="bar">
+            <select id="folder" aria-label="Collection"></select>
+            <button id="create">New collection</button>
+            <button id="rename">Rename</button><button id="remove">Delete collection</button>
+          </div>
+        </div>
         <p id="count"></p>
         <input
           type="search"
@@ -118,6 +134,39 @@
       >
       <label><input type="checkbox" id="rewrite" /> Repair typos and remove filler</label>
       <button class="primary" data-close>Done</button>
+    </dialog>
+    <dialog id="reader" aria-label="PDF viewer">
+      <div class="row">
+        <h2 id="pdfTitle"></h2>
+        <button data-close aria-label="Close viewer"><i data-icon="x"></i></button>
+      </div>
+      <div class="bar">
+        <button id="prev">Previous</button><span id="pageNumber"></span
+        ><button id="next">Next</button><button id="zoom">Zoom in</button>
+      </div>
+      <div id="canvas"><img id="pageImage" alt="Rendered paper page" /></div>
+      <p id="excerpt"></p>
+    </dialog>
+    <dialog id="comparison" aria-label="Compare papers">
+      <div class="row">
+        <h2>Compare papers</h2>
+        <button data-close aria-label="Close comparison"><i data-icon="x"></i></button>
+      </div>
+      <form id="compareForm">
+        <div class="pair">
+          <label>Paper A<select id="left" required></select></label>
+          <label>Paper B<select id="right" required></select></label>
+        </div>
+        <input
+          required
+          maxlength="600"
+          id="topic"
+          aria-label="Comparison question"
+          placeholder="What datasets were used?"
+        />
+        <button class="primary">Compare evidence</button>
+      </form>
+      <div class="pair" id="sides" aria-live="polite"></div>
     </dialog>
     <dialog id="past">
       <div class="row">

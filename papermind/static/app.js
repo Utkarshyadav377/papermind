@@ -192,23 +192,32 @@ function source(hit, library = false) {
     a.append(icon("link"));
     row.append(a);
   }
-  if (library)
+  row.classList.add("bar");
+  if (hasPDF(hit)) row.append(button(library ? "Read PDF" : "View passage", () => readPDF(hit)));
+  if (library) {
+    const bib = node("a", "BibTeX");
+    bib.href = "/api/bibtex?" + new URLSearchParams({ paper_id: hit.paper_id });
+    bib.download = "papermind.bib";
+    row.append(bib, membership(hit));
     row.append(
       button(
         "Ask this paper",
         () => {
+          setMode("ask");
           scope(hit.paper_id);
           fill("");
         },
         "primary",
       ),
     );
+  }
   item.append(row);
   return item;
 }
 function renderCollection() {
   const library = view === "library",
-    items = library ? papers : saved;
+    items = library ? members() : saved;
+  $("libraryTools").hidden = !library;
   document.querySelector("#collection h1").textContent = library
     ? "Paper library"
     : "Saved passages";
@@ -229,7 +238,9 @@ function renderCollection() {
         q
           ? "No matches."
           : library
-            ? "No papers indexed yet."
+            ? folder()
+              ? "Add papers from All papers using the collection menu."
+              : "Upload a PDF to begin."
             : "Use the bookmark icon on a passage to save it here.",
         "notice",
       ),
@@ -266,6 +277,7 @@ function showResult(data) {
       const a = node("a", c.title + " · " + c.section);
       a.href = "#source-" + c.chunk_id;
       quote.append(a);
+      if (hasPDF(c)) quote.append(button("View citation in PDF", () => readPDF(c)));
       answer.append(quote);
     }
     out.append(answer);
@@ -304,16 +316,7 @@ async function submit(event) {
     ),
   );
   try {
-    const r = await fetch("/api/query", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await r.json();
-    if (!r.ok)
-      throw Error(
-        typeof data.detail === "string" ? data.detail : "Enter a question with 1–64 search terms.",
-      );
+    const data = await runQuery(payload, $("result"));
     historyList = [question, ...historyList.filter((q) => q !== question)].slice(0, 30);
     store("history", historyList);
     showResult(data);
@@ -376,16 +379,20 @@ async function init() {
       ["/api/status", "/api/papers"].map(async (url) => (await fetch(url)).json()),
     );
     papers = library;
+    const current = $("paper").value;
+    $("paper").length = 1;
     for (const p of papers) $("paper").add(new Option(p.title, p.paper_id));
+    scope(current);
+    refreshFolders();
     $("status").textContent = status.ready ? "Local workspace" : "No index";
     $("status").classList.toggle("ready", status.ready);
     $("stats").textContent = status.ready
       ? status.papers + " papers   ·   " + status.passages.toLocaleString() + " passages indexed"
-      : "Build a section-aware index and restart the server.";
+      : "Upload a PDF in Library to get started.";
     if (!status.vectors) {
       $("method").value = "keyword";
       for (const option of $("method").options) option.disabled = option.value !== "keyword";
-      setMode("search");
+      if (!status.ready || !current) setMode("search");
     }
     suggestions();
     if (view !== "ask") renderCollection();
@@ -394,8 +401,6 @@ async function init() {
     $("stats").textContent = "Could not connect to PaperMind.";
   }
 }
-init();
-
 // An ink landscape, generated once from a fixed seed so reloads keep the same skyline.
 function landscape() {
   const svg = $("landscape");
@@ -520,3 +525,229 @@ function landscape() {
   resize();
 }
 landscape();
+
+async function runQuery(payload, out) {
+  const streaming = payload.mode === "ask";
+  const r = await fetch(streaming ? "/api/stream" : "/api/query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) {
+    const { detail } = await r.json();
+    throw Error(typeof detail === "string" ? detail : "Enter a question with 1–64 search terms.");
+  }
+  if (!streaming) return r.json();
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  const draft = node("p");
+  let pending = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) throw Error("Stream interrupted. Please retry.");
+    const lines = (pending + value).split("\n");
+    pending = lines.pop();
+    for (const line of lines) {
+      const event = JSON.parse(line);
+      if (event.error) throw Error(event.error);
+      if (event.result) return event.result;
+      if (!draft.isConnected)
+        out.replaceChildren(
+          node("small", "Draft · Checking citations before publishing the answer"),
+          draft,
+        );
+      draft.append(event.draft);
+    }
+  }
+}
+
+const folders = load("collections");
+const folder = () => folders.find((f) => f.name === $("folder").value);
+const members = () => (folder() ? papers.filter((p) => folder().ids.includes(p.paper_id)) : papers);
+function refreshFolders(name = $("folder").value) {
+  store("collections", folders);
+  $("folder").replaceChildren(
+    new Option("All papers", ""),
+    ...folders.map((f) => new Option(f.name, f.name)),
+  );
+  $("folder").value = folders.some((f) => f.name === name) ? name : "";
+  $("rename").hidden = $("remove").hidden = !folder();
+  $("compare").disabled = members().length < 2;
+  if (view === "library") renderCollection();
+}
+function createFolder(existing, pid) {
+  const name = prompt("Collection name", existing?.name || "")?.trim();
+  if (!name) return;
+  if (
+    folders.some((f) => f !== existing && f.name.toLowerCase() === name.toLowerCase()) ||
+    name.toLowerCase() === "all papers"
+  )
+    return alert("Choose a unique collection name.");
+  if (existing) existing.name = name;
+  else folders.push({ name, ids: pid ? [pid] : [] });
+  refreshFolders(pid ? $("folder").value : name);
+}
+$("folder").onchange = () => refreshFolders();
+$("create").onclick = () => createFolder();
+$("rename").onclick = () => createFolder(folder());
+$("remove").onclick = () => {
+  if (confirm("Delete this collection? Papers will stay in the library.")) {
+    folders.splice(folders.indexOf(folder()), 1);
+    refreshFolders("");
+  }
+};
+function membership(paper) {
+  const menu = node("select");
+  menu.setAttribute("aria-label", "Organize " + paper.title);
+  const active = (f) => f.ids.includes(paper.paper_id);
+  menu.add(new Option("Collections (" + folders.filter(active).length + ")", ""));
+  folders.forEach((f, i) =>
+    menu.add(new Option((active(f) ? "Remove from " : "Add to ") + f.name, String(i))),
+  );
+  menu.add(new Option("New collection…", "new"));
+  menu.onchange = () => {
+    const key = menu.value;
+    menu.value = "";
+    if (!key) return;
+    if (key === "new") return createFolder(null, paper.paper_id);
+    const f = folders[Number(key)];
+    if (active(f)) f.ids.splice(f.ids.indexOf(paper.paper_id), 1);
+    else f.ids.push(paper.paper_id);
+    refreshFolders();
+  };
+  return menu;
+}
+$("upload").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  $("file").value = "";
+  if (file.size > 25 * 1024 * 1024)
+    return ($("progress").textContent = "Choose a PDF under 25 MiB.");
+  $("upload").disabled = true;
+  $("progress").textContent = "Parsing and indexing " + file.name + "…";
+  const target = folder();
+  try {
+    const r = await fetch("/api/upload?" + new URLSearchParams({ name: file.name }), {
+      method: "POST",
+      headers: { "Content-Type": "application/pdf" },
+      body: file,
+    });
+    const data = await r.json();
+    if (!r.ok)
+      throw Error(typeof data.detail === "string" ? data.detail : "Could not import this PDF.");
+    if (target) target.ids.push(data.paper_id);
+    $("filter").value = "";
+    await init();
+    $("progress").textContent = "Indexed " + data.title + " · " + data.passages + " passages";
+  } catch (e) {
+    $("progress").textContent = e.message;
+  } finally {
+    $("upload").disabled = false;
+  }
+};
+
+const hasPDF = (hit) =>
+  papers.some((p) => p.paper_id === hit.paper_id && p.version === hit.version && p.pdf);
+let pageURL, pageRequest;
+$("reader").onclose = () => {
+  pageRequest?.abort();
+  if (pageURL) URL.revokeObjectURL(pageURL);
+};
+function readPDF(hit) {
+  let number = hit.quote_page || hit.page_start || 1;
+  const image = $("pageImage");
+  $("pdfTitle").textContent = hit.title;
+  $("excerpt").textContent = hit.quote || hit.text || "";
+  image.classList.remove("large");
+  $("zoom").textContent = "Zoom in";
+  $("zoom").onclick = () => {
+    $("zoom").textContent = image.classList.toggle("large") ? "Fit page" : "Zoom in";
+  };
+  $("next").onclick = () => display(number + 1);
+  $("prev").onclick = () => display(number - 1);
+  async function display(n) {
+    pageRequest?.abort();
+    pageRequest = new AbortController();
+    $("pageNumber").textContent = "Loading…";
+    $("prev").disabled = $("next").disabled = true;
+    image.hidden = true;
+    const params = new URLSearchParams({ paper_id: hit.paper_id, number: n });
+    if (hit.chunk_id) params.set("chunk_id", hit.chunk_id);
+    if (hit.sentence != null) params.set("sentence", hit.sentence);
+    try {
+      const r = await fetch("/api/page?" + params, { signal: pageRequest.signal });
+      if (!r.ok) throw Error("Page unavailable");
+      const blob = await r.blob();
+      if (pageURL) URL.revokeObjectURL(pageURL);
+      image.src = pageURL = URL.createObjectURL(blob);
+      image.hidden = false;
+      $("canvas").scrollTo(0, 0);
+      number = n;
+      const total = Number(r.headers.get("X-Pages"));
+      $("pageNumber").textContent =
+        n +
+        " / " +
+        total +
+        (hit.chunk_id && n >= hit.page_start && n <= hit.page_end
+          ? r.headers.get("X-Quote-Match") === "1"
+            ? " · Quote"
+            : " · Passage"
+          : "");
+      $("prev").disabled = n === 1;
+      $("next").disabled = n === total;
+    } catch (e) {
+      if (e.name !== "AbortError") $("pageNumber").textContent = e.message;
+    }
+  }
+  $("reader").showModal();
+  display(number);
+}
+
+$("compare").onclick = () => {
+  ["left", "right"].forEach((id, i) => {
+    $(id).replaceChildren(...members().map((p) => new Option(p.title, p.paper_id)));
+    $(id).selectedIndex = i;
+  });
+  $("sides").replaceChildren();
+  $("comparison").showModal();
+};
+$("compareForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const ids = [$("left").value, $("right").value];
+  if (ids[0] === ids[1]) return ($("sides").textContent = "Choose two different papers.");
+  const question = $("topic").value.trim();
+  const panels = ids.map(() => node("div", "Finding evidence…"));
+  $("sides").replaceChildren(...panels);
+  const options = {
+    question,
+    method: $("method").value,
+    rewrite: $("rewrite").checked,
+    limit: 3,
+    mode: "ask",
+  };
+  const controls = [...$("compareForm").elements];
+  controls.forEach((el) => (el.disabled = true));
+  try {
+    for (const [i, paper_id] of ids.entries()) {
+      const panel = panels[i];
+      try {
+        const data = await runQuery({ ...options, paper_id }, panel);
+        panel.replaceChildren(
+          node("h3", papers.find((p) => p.paper_id === paper_id).title),
+          node("p", data.answer, "answer"),
+        );
+        for (const c of data.citations) {
+          const quote = node("blockquote", c.quote);
+          if (hasPDF(c)) quote.append(button("View citation in PDF", () => readPDF(c)));
+          panel.append(quote);
+        }
+        for (const hit of data.passages) panel.append(source(hit));
+      } catch (err) {
+        panel.textContent = err.message;
+      }
+    }
+  } finally {
+    controls.forEach((el) => (el.disabled = false));
+  }
+};
+init();
