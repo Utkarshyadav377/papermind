@@ -215,3 +215,25 @@ The evaluation covers within-paper evidence selection before prompt packing. Cro
 ### Resume wording
 
 > Benchmarked three cross-encoders on 500 QASPER papers and improved within-paper evidence Recall@5 from 59.72% to 68.34% over hybrid retrieval on 245 answerable held-out questions, with 51 ms median reranking latency on Apple Silicon.
+
+## Query rewriting
+
+Phase 8 tests the optional `--rewrite` rules on 400 answerable QASPER questions, one per paper, spanning 19,721 passages. We used 155 development and 245 held-out questions. Each original question ID seeds a deterministic choice of a conversational wrapper, a swap of two different interior letters in a lowercase word, or both. Questions without an eligible word receive a wrapper. This is synthetic noise on human questions. The editing rules and noise generator share some phrases and typo patterns, so results may differ on natural user queries.
+
+On each known paper, the original, perturbed and rewritten queries use the same SQLite and Qdrant indexes, BGE-small, top-20 hybrid fusion and MiniLM reranking. Each metric counts unique annotated evidence paragraphs in the first five results. The [aggregate report](benchmarks/query_rewrite_results.json) includes unchanged inputs, separate splits, per-group scores and paired bootstrap intervals.
+
+| Test perturbation | Queries | Original Recall@5 | Noisy Recall@5 | Rewritten Recall@5 |
+| --- | ---: | ---: | ---: | ---: |
+| Conversational wrapper | 76 | 68.77% | 66.09% | 67.45% |
+| Typo | 81 | 71.99% | 62.98% | 69.25% |
+| Both | 88 | 64.61% | 55.97% | 62.43% |
+| All | 245 | 68.34% | 61.42% | 66.25% |
+
+The rules changed 195 of 245 noisy queries. Evidence Recall@5 improved for 31, fell for five and stayed unchanged for 209. The paired mean gain over noisy inputs was 4.82 percentage points (95% interval +1.83 to +7.84, calculated before rounding). The development gain was 1.32 points (−2.15 to +5.10). The stress test excludes LLM editing, generation, cross-paper retrieval and unanswerable questions. Keep rewriting optional.
+
+With the vector dependencies installed, run the following from the repository root. Choose `cpu`, `mps` or `cuda`. Checkpoints under `data/qasper/query-rewrite-v1` allow interrupted runs to resume. Use a fresh root for changes to the corpus or ranking pipeline.
+
+```sh
+python -m benchmarks.qasper download
+python -m benchmarks.query_rewrite --device mps --output data/qasper/rewrite-results.json
+```
